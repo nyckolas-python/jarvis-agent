@@ -100,7 +100,7 @@ describe('TaskPanel', () => {
   it('links a Bitbucket repository to bitbucket.org', async () => {
     await open(detail({ repo: 'bitbucket:acme/widgets' }));
 
-    expect(screen.getByRole('link', { name: 'bitbucket:acme/widgets' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'bitbucket:acme/widgets' })).toHaveAttribute(
       'href',
       'https://bitbucket.org/acme/widgets',
     );
