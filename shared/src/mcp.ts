@@ -22,7 +22,7 @@ const MemoryFactSchema = z
 const MemoryIdSchema = z.string().regex(/^m\d+$/, 'must look like "m3"');
 
 /**
- * ADR-0021: a `path:line` (relative, no `..`) or a GitHub URL. Whether the file exists in the
+ * ADR-0021: a `path:line` (relative, no `..`), a GitHub or a Bitbucket URL. Whether the file exists in the
  * task's worktree is the use case's check, not the schema's.
  */
 const MemoryCitationSchema = z
@@ -32,8 +32,8 @@ const MemoryCitationSchema = z
       (/^[^\s:]+:\d+$/.test(value) &&
         !value.startsWith('/') &&
         !value.split(/[\\/]/).includes('..')) ||
-      (value.startsWith('https://github.com/') && !/\s/.test(value)),
-    'must be "path:line" (relative) or an https://github.com/ URL',
+      (/^https:\/\/(github\.com|bitbucket\.org)\//.test(value) && !/\s/.test(value)),
+    'must be "path:line" (relative) or an https://github.com/ or https://bitbucket.org/ URL',
   );
 
 /** ADR-0022: one shell command on one line, at most 300 characters. */

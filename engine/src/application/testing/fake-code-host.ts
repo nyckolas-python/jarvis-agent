@@ -139,7 +139,12 @@ export class FakeCodeHost implements CodeHost {
     return this.commentResult;
   }
 
-  async editComment(commentId: number, body: string, repo?: RepoTarget): Promise<CommentResult> {
+  async editComment(
+    _prNumber: number,
+    commentId: number,
+    body: string,
+    repo?: RepoTarget,
+  ): Promise<CommentResult> {
     this.edits.push({ commentId, body, repo: slug(repo) });
     return this.commentResult;
   }

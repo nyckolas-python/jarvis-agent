@@ -1,3 +1,4 @@
+import { reviewersFor } from '../code-host/reviewers-for.js';
 import type { EnvironmentPlan } from '@jarvis/shared';
 import type { Task } from '../../domain/index.js';
 import type { CodeHost, PullRequestDescription } from '../ports/code-host.js';
@@ -68,7 +69,7 @@ export class TrustPullRequestHead {
       };
     }
 
-    const reviewers = this.deps.config.current().allowlist.githubReviewers;
+    const reviewers = reviewersFor(this.deps.config.current().allowlist, task.targetRepo);
     if (isTrustedHead(pr, reviewers)) {
       return {
         trusted: true,

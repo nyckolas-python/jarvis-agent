@@ -105,6 +105,8 @@ export const JarvisConfigSchema = z.strictObject({
   allowlist: z
     .strictObject({
       githubReviewers: z.array(z.string().min(1)).default([]),
+      /** Bitbucket account uuids, `{...}` included: display names are not unique. */
+      bitbucketReviewers: z.array(z.string().min(1)).default([]),
       autoAllowedCommands: z.array(z.string().min(1)).default([]),
     })
     .prefault({}),

@@ -7,6 +7,12 @@ import type {
   PushResult,
 } from '../../application/ports/branch-publisher.js';
 import type { RepoTarget } from '../../application/ports/code-host.js';
+import {
+  bitbucketGitUrl,
+  gitAuthorization,
+  secretsOf,
+  type BitbucketCredentials,
+} from '../bitbucket/credentials.js';
 import { createRedactor } from '../config/redact.js';
 import { runGit } from './run-git.js';
 
@@ -15,6 +21,8 @@ type RunGit = typeof runGit;
 export interface GitBranchPublisherOptions {
   /** The engine's `GITHUB_TOKEN`. It lives in the push child's environment and nowhere else (ADR-0022). */
   readonly token: string;
+  /** ADR-0036: absent when `BITBUCKET_TOKEN` is not set. */
+  readonly bitbucket?: BitbucketCredentials;
   /** Where the task worktrees are: `<worktreesDir>/<taskId>`. */
   readonly worktreesDir: string;
   readonly baseBranch: string;
@@ -66,6 +74,7 @@ export class GitBranchPublisher implements BranchPublisher {
   constructor(private readonly options: GitBranchPublisherOptions) {
     this.git = options.runGit ?? runGit;
     this.redact = createRedactor([
+      ...(options.bitbucket === undefined ? [] : secretsOf(options.bitbucket)),
       options.token,
       basicCredential(options.token),
       Buffer.from(basicCredential(options.token), 'utf8').toString('base64'),
@@ -135,7 +144,7 @@ export class GitBranchPublisher implements BranchPublisher {
       await mkdir(join(gitDir, 'objects', 'info'), { recursive: true });
       await writeFile(join(gitDir, 'objects', 'info', 'alternates'), `${objects}\n`);
 
-      const url = this.options.remoteUrl?.(repo) ?? githubUrl(repo);
+      const url = this.options.remoteUrl?.(repo) ?? gitUrl(repo);
       await this.git(
         [
           ...HARDENING,
@@ -147,7 +156,7 @@ export class GitBranchPublisher implements BranchPublisher {
         ],
         {
           cwd: gitDir,
-          env: this.pushEnv(url),
+          env: this.pushEnv(url, repo),
           timeoutMs: this.options.pushTimeoutMs ?? PUSH_TIMEOUT_MS,
         },
       );
@@ -183,12 +192,12 @@ export class GitBranchPublisher implements BranchPublisher {
         cwd: scratch,
         env: this.baseEnv(),
       });
-      const url = this.options.remoteUrl?.(repo) ?? githubUrl(repo);
+      const url = this.options.remoteUrl?.(repo) ?? gitUrl(repo);
       await this.git(
         [...HARDENING, 'fetch', '--quiet', '--depth=1', '--no-tags', url, this.options.baseBranch],
         {
           cwd: gitDir,
-          env: this.pushEnv(url),
+          env: this.pushEnv(url, repo),
           timeoutMs: this.options.pushTimeoutMs ?? PUSH_TIMEOUT_MS,
         },
       );
@@ -292,15 +301,27 @@ export class GitBranchPublisher implements BranchPublisher {
   }
 
   /** The credential: a header scoped to `https://github.com/`, in the child's environment only. */
-  private pushEnv(url: string): NodeJS.ProcessEnv {
+  private pushEnv(url: string, repo: RepoTarget): NodeJS.ProcessEnv {
+    const { origin, authorization } = this.credentialFor(repo);
     return {
       ...this.baseEnv(),
       // `https` for GitHub; whatever scheme the tests-only override uses (`file`, `http`) otherwise.
       GIT_ALLOW_PROTOCOL: new URL(url).protocol.slice(0, -1),
       GIT_CONFIG_COUNT: '1',
-      GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
-      GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(basicCredential(this.options.token), 'utf8').toString('base64')}`,
+      GIT_CONFIG_KEY_0: `http.${origin}.extraheader`,
+      GIT_CONFIG_VALUE_0: `AUTHORIZATION: ${authorization}`,
     };
+  }
+
+  private credentialFor(repo: RepoTarget): { origin: string; authorization: string } {
+    if (repo.host === 'bitbucket') {
+      const { bitbucket } = this.options;
+      if (bitbucket === undefined) throw new Error('BITBUCKET_TOKEN is not set in ~/.jarvis/.env');
+      return { origin: 'https://bitbucket.org/', authorization: gitAuthorization(bitbucket) };
+    }
+    if (this.options.token === '') throw new Error('GITHUB_TOKEN is not set in ~/.jarvis/.env');
+    const basic = Buffer.from(basicCredential(this.options.token), 'utf8').toString('base64');
+    return { origin: 'https://github.com/', authorization: `basic ${basic}` };
   }
 }
 
@@ -338,7 +359,10 @@ const HARDENING = [
 ] as const;
 
 const basicCredential = (token: string): string => `x-access-token:${token}`;
-const githubUrl = (repo: RepoTarget): string => `https://github.com/${repo.owner}/${repo.name}.git`;
+const gitUrl = (repo: RepoTarget): string =>
+  repo.host === 'bitbucket'
+    ? bitbucketGitUrl(repo.owner, repo.name)
+    : `https://github.com/${repo.owner}/${repo.name}.git`;
 const isSafePath = (path: string): boolean =>
   path !== '' &&
   !path.startsWith('/') &&

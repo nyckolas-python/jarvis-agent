@@ -40,6 +40,8 @@ services:
       # check's untrusted-head gate turns down `start_dev_server` before a browser ever opens.
       # Infisical, when configured below, supplies the same variable and wins.
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      BITBUCKET_TOKEN: ${BITBUCKET_TOKEN:-}
+      BITBUCKET_EMAIL: ${BITBUCKET_EMAIL:-}
       # Infisical (ADR-0015): set these three in the shell (or ~/.jarvis/.env, loaded by `pnpm dev`'s
       # own shell, not this container) to inject secrets; unset -> with-secrets.sh falls back to
       # ~/.jarvis/.env inside the container, unchanged from before.

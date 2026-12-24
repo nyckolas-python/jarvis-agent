@@ -29,7 +29,11 @@ const toDomain = (row: Row): Task => ({
   targetRepo:
     row.targetRepoOwner === null || row.targetRepoName === null
       ? null
-      : { owner: row.targetRepoOwner, name: row.targetRepoName },
+      : {
+          owner: row.targetRepoOwner,
+          name: row.targetRepoName,
+          ...(row.targetRepoHost === 'bitbucket' ? { host: 'bitbucket' as const } : {}),
+        },
   held: row.held,
   model: row.model as TaskModel | null,
 });
@@ -54,6 +58,7 @@ const toValues = (task: Task): Omit<typeof tasks.$inferInsert, 'ord'> => ({
   reason: task.reason,
   targetRepoOwner: task.targetRepo?.owner ?? null,
   targetRepoName: task.targetRepo?.name ?? null,
+  targetRepoHost: task.targetRepo?.host ?? null,
   held: task.held,
   model: task.model,
 });

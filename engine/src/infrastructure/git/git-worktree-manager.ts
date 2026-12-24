@@ -1,3 +1,4 @@
+import { repoSlug, type TargetRepo } from '../../domain/index.js';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
@@ -23,6 +24,8 @@ export interface GitWorktreeManagerOptions {
     readonly resolver: AllowedRepoResolver;
     readonly reposRoot: string;
     readonly token: string;
+    /** ADR-0036: absent when `BITBUCKET_TOKEN` is not set. */
+    readonly bitbucket?: CloneOnDemandOptions['bitbucket'];
     /** Overrides the clone URL; defaults to GitHub over HTTPS with `token` (tests only). */
     readonly cloneUrl?: (ref: RepoRef, token: string) => string;
   };
@@ -46,10 +49,7 @@ const CHECK_DIR = '.jarvis';
 export class GitWorktreeManager implements WorktreeManager {
   constructor(private readonly options: GitWorktreeManagerOptions) {}
 
-  async create(
-    taskId: string,
-    targetRepo?: { owner: string; name: string } | null,
-  ): Promise<Worktree> {
+  async create(taskId: string, targetRepo?: TargetRepo | null): Promise<Worktree> {
     if (!TASK_ID.test(taskId)) {
       throw new Error(`Invalid task id: ${JSON.stringify(taskId)}`);
     }
@@ -81,7 +81,7 @@ export class GitWorktreeManager implements WorktreeManager {
   /** ADR-0018: stand a worktree on an existing PR's head, on a `jarvis-check/*` branch. */
   async createForPullRequest(
     taskId: string,
-    targetRepo: { owner: string; name: string } | null,
+    targetRepo: TargetRepo | null,
     prNumber: number,
   ): Promise<Worktree> {
     if (!TASK_ID.test(taskId)) {
@@ -132,10 +132,7 @@ export class GitWorktreeManager implements WorktreeManager {
   }
 
   /** docs/specs/research-tasks.md: a detached worktree on the base branch, or an empty directory. */
-  async createForResearch(
-    taskId: string,
-    targetRepo: { owner: string; name: string } | null,
-  ): Promise<Worktree> {
+  async createForResearch(taskId: string, targetRepo: TargetRepo | null): Promise<Worktree> {
     if (!TASK_ID.test(taskId)) {
       throw new Error(`Invalid task id: ${JSON.stringify(taskId)}`);
     }
@@ -163,10 +160,7 @@ export class GitWorktreeManager implements WorktreeManager {
     await this.undo(worktree.path, worktree.branch, created, repoPath);
   }
 
-  async inspect(
-    taskId: string,
-    targetRepo: { owner: string; name: string } | null,
-  ): Promise<WorktreeInspection | null> {
+  async inspect(taskId: string, targetRepo: TargetRepo | null): Promise<WorktreeInspection | null> {
     const path = this.pathOf(taskId);
     if (!existsSync(path)) return null;
     if (!existsSync(join(path, '.git'))) {
@@ -270,9 +264,7 @@ export class GitWorktreeManager implements WorktreeManager {
   }
 
   /** The configured default repo, or a target repo resolved and cloned on demand (ADR-0012). */
-  private async resolveSourceRepo(
-    targetRepo: { owner: string; name: string } | null,
-  ): Promise<SourceRepo> {
+  private async resolveSourceRepo(targetRepo: TargetRepo | null): Promise<SourceRepo> {
     const { repoPath, remote, baseBranch } = this.options;
     if (targetRepo === null) return { repoPath, remote, baseBranch };
 
@@ -282,8 +274,8 @@ export class GitWorktreeManager implements WorktreeManager {
         'set up clone-on-demand (GITHUB_TOKEN and the repos allowlist in the engine config)',
       );
     }
-    const { resolver, reposRoot, token, cloneUrl } = this.options.targetRepos;
-    const slug = `${targetRepo.owner}/${targetRepo.name}`;
+    const { resolver, reposRoot, token, bitbucket, cloneUrl } = this.options.targetRepos;
+    const slug = repoSlug(targetRepo);
     let ref: RepoRef;
     try {
       ref = await resolver.resolve(slug);
@@ -297,6 +289,7 @@ export class GitWorktreeManager implements WorktreeManager {
     const cloneOptions: CloneOnDemandOptions = {
       reposRoot,
       token,
+      ...(bitbucket === undefined ? {} : { bitbucket }),
       ...(cloneUrl === undefined ? {} : { cloneUrl }),
     };
     let clonedPath: string;
@@ -305,7 +298,7 @@ export class GitWorktreeManager implements WorktreeManager {
     } catch (error) {
       throw new NonRetryableStartError(
         `GitWorktreeManager: could not clone "${slug}": ${error instanceof Error ? error.message : String(error)}`,
-        'check that GITHUB_TOKEN can read the repository and that it exists',
+        `check that ${targetRepo.host === 'bitbucket' ? 'BITBUCKET_TOKEN' : 'GITHUB_TOKEN'} can read the repository and that it exists`,
       );
     }
     return { repoPath: clonedPath, remote: 'origin', baseBranch };

@@ -5,6 +5,8 @@ const MASK = '[masked]';
  * the real guard is that owner messages and tool payloads are never loaded at all.
  */
 const SECRET_SHAPES: readonly RegExp[] = [
+  /ATATT3[A-Za-z0-9_=-]{20,}/g,
+  /ATCTT3[A-Za-z0-9_=-]{20,}/g,
   /github_pat_[A-Za-z0-9_]{10,}/g,
   /gh[pousr]_[A-Za-z0-9]{10,}/g,
   /xox[abpr]-[A-Za-z0-9-]{10,}/g,

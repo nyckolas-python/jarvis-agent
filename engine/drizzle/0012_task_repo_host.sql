@@ -1,0 +1,1 @@
+ALTER TABLE "tasks" ADD COLUMN "target_repo_host" text;

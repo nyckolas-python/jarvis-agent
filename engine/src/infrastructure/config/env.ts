@@ -22,6 +22,9 @@ export interface JarvisEnv {
   readonly allowedOrigins: readonly string[];
   readonly githubToken?: string;
   readonly notionToken?: string;
+  /** ADR-0036: a Bitbucket access token, or an API token when `bitbucketEmail` is set too. */
+  readonly bitbucketToken?: string;
+  readonly bitbucketEmail?: string;
 }
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
@@ -68,6 +71,8 @@ export function loadEnv(source: EnvSource = process.env): JarvisEnv {
   }
   const githubToken = nonEmpty(source['GITHUB_TOKEN']);
   const notionToken = nonEmpty(source['NOTION_TOKEN']);
+  const bitbucketToken = nonEmpty(source['BITBUCKET_TOKEN']);
+  const bitbucketEmail = nonEmpty(source['BITBUCKET_EMAIL']);
   const requestedHost = nonEmpty(source['JARVIS_LISTEN_HOST']) ?? '127.0.0.1';
   const listenHost = requestedHost === 'localhost' ? '127.0.0.1' : requestedHost;
   if (!isLoopback(requestedHost) && nonEmpty(source['JARVIS_INSIDE_CONTAINER']) !== '1') {
@@ -113,6 +118,8 @@ export function loadEnv(source: EnvSource = process.env): JarvisEnv {
     ...(ntfyUrl !== undefined ? { ntfyUrl } : {}),
     ...(githubToken !== undefined ? { githubToken } : {}),
     ...(notionToken !== undefined ? { notionToken } : {}),
+    ...(bitbucketToken !== undefined ? { bitbucketToken } : {}),
+    ...(bitbucketEmail !== undefined ? { bitbucketEmail } : {}),
   };
 }
 

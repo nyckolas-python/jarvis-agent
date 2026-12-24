@@ -1,5 +1,5 @@
 import { TaskModelSchema, type TaskKind, type TaskModel } from '@jarvis/shared';
-import { createTask } from '../../domain/index.js';
+import { createTask, repoSlug, type TargetRepo } from '../../domain/index.js';
 import { transact } from '../transaction.js';
 import { ForbiddenError, InvalidInputError, NotFoundError } from '../errors.js';
 import type { CodeHost } from '../ports/code-host.js';
@@ -55,6 +55,12 @@ export class CreateTask {
     const requested = this.requestedPullRequest(kind, input);
     const repoName = requested?.repo ?? input.repo;
     const targetRepo = repoName === undefined ? null : await this.resolve(repoName);
+    if (kind === 'ui_check' && targetRepo?.host === 'bitbucket') {
+      // ADR-0036: Bitbucket publishes no `pull/N/head` ref to check the pull request out from.
+      throw new InvalidInputError(
+        'a "ui_check" task does not work with a Bitbucket repository; GitHub pull requests only',
+      );
+    }
     if (kind === 'build' && targetRepo !== null) await this.requirePushAccess(targetRepo);
     // T-40: the worktree is made inside the transaction; if the task never comes to be, undo it.
     const made: { worktree?: Worktree } = {};
@@ -88,7 +94,7 @@ export class CreateTask {
     input: CreateTaskInput,
     kind: TaskKind,
     requested: RequestedPullRequest | null,
-    targetRepo: { owner: string; name: string } | null,
+    targetRepo: TargetRepo | null,
     onWorktree: (worktree: Worktree) => void,
   ): Promise<CreatedTask> {
     return transact(this.deps, async (tx, outbox) => {
@@ -192,7 +198,7 @@ export class CreateTask {
   /** A failed fetch here means the head is gone (deleted fork, private repo): say so as input. */
   private async checkoutPullRequest(
     taskId: string,
-    targetRepo: { owner: string; name: string } | null,
+    targetRepo: TargetRepo | null,
     prNumber: number,
   ): Promise<Worktree> {
     try {
@@ -205,17 +211,17 @@ export class CreateTask {
   }
 
   /** Without it a build task does all its work and fails at the very end, in `open_pr` (T-27). */
-  private async requirePushAccess(repo: { owner: string; name: string }): Promise<void> {
+  private async requirePushAccess(repo: TargetRepo): Promise<void> {
     // No answer is no reason to refuse: the push itself will tell.
     const allowed = await this.deps.codeHost.canPush(repo).catch(() => true);
     if (allowed) return;
     throw new InvalidInputError(
-      `Jarvis may not push to ${repo.owner}/${repo.name}, so it could not open a pull request there. ` +
-        "The owner has to give Jarvis's GitHub token write access to the repository (or check that it still exists), then ask again.",
+      `Jarvis may not push to ${repoSlug(repo)}, so it could not open a pull request there. ` +
+        "The owner has to give Jarvis's token for that host write access to the repository (or check that it still exists), then ask again.",
     );
   }
 
-  private async resolve(repo: string): Promise<{ owner: string; name: string }> {
+  private async resolve(repo: string): Promise<TargetRepo> {
     try {
       return await this.deps.repos.resolve(repo);
     } catch (error) {

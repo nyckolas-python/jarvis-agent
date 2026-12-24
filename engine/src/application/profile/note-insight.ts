@@ -16,13 +16,13 @@ export interface NoteInsightDeps extends TaskDeps {
   readonly worktrees: WorktreeManager;
 }
 
-const GITHUB_URL = 'https://github.com/';
+const HOST_URLS = ['https://github.com/', 'https://bitbucket.org/'];
 const PATH_LINE = /^([^\s:]+):(\d+)$/;
 
 /**
  * ADR-0021: the worker's `note_insight`. A new agent entry at ✓1, always under the task's own
  * repository, written at once. Every citation must be checkable: a `path:line` names a file that
- * exists in the task's worktree, or the citation is a GitHub URL.
+ * exists in the task's worktree, or the citation is a GitHub or Bitbucket URL.
  */
 export class NoteInsight {
   constructor(private readonly deps: NoteInsightDeps) {}
@@ -65,11 +65,11 @@ export class NoteInsight {
   ): Promise<void> {
     const worktree = await worktreeFor(this.deps.worktrees, task);
     for (const citation of citations) {
-      if (citation.startsWith(GITHUB_URL)) continue;
+      if (HOST_URLS.some((url) => citation.startsWith(url))) continue;
       const match = PATH_LINE.exec(citation);
       if (match === null) {
         throw new InvalidInputError(
-          `citation "${citation}" is neither path:line nor an ${GITHUB_URL} URL`,
+          `citation "${citation}" is neither path:line nor a ${HOST_URLS.join(' or ')} URL`,
         );
       }
       const path = match[1] as string;

@@ -20,7 +20,7 @@ describe('listMcpServers', () => {
 
   const config = (uiEnabled: boolean): RunContext['config'] => ({
     repo: { path: '/repo', remote: 'origin', baseBranch: 'main' },
-    allowlist: { githubReviewers: [], autoAllowedCommands: [] },
+    allowlist: { githubReviewers: [], bitbucketReviewers: [], autoAllowedCommands: [] },
     telemetry: { enabled: false, otlpEndpoint: 'http://127.0.0.1:4318', protocol: 'http/protobuf' },
     ui: {
       enabled: uiEnabled,

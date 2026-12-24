@@ -1,3 +1,6 @@
+import { BitbucketCodeHost } from './infrastructure/bitbucket/bitbucket-code-host.js';
+import { secretsOf, type BitbucketCredentials } from './infrastructure/bitbucket/credentials.js';
+import { RoutingCodeHost } from './infrastructure/bitbucket/routing-code-host.js';
 // Composition root (ADR-0002): the only place adapters are constructed and wired to the application.
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -146,7 +149,7 @@ export async function assertSubscriptionLogin(binary: string, env: EnvSource): P
 }
 
 /** What stands in for GitHub when `GITHUB_TOKEN` is not set: asking it anything fails with a readable reason. */
-const unconfiguredCodeHost: CodeHost = {
+const unconfiguredHost = (notConfigured: () => CodeHostError): CodeHost => ({
   snapshot: () => Promise.reject(notConfigured()),
   botLogin: () => Promise.reject(notConfigured()),
   rerunFailedChecks: () => Promise.reject(notConfigured()),
@@ -158,7 +161,13 @@ const unconfiguredCodeHost: CodeHost = {
   hasCiWorkflow: () => Promise.reject(notConfigured()),
   canPush: () => Promise.reject(notConfigured()),
   failedCheckLogs: () => Promise.reject(notConfigured()),
-};
+});
+
+const unconfiguredCodeHost = unconfiguredHost(notConfigured);
+const unconfiguredBitbucket = unconfiguredHost(
+  () =>
+    new CodeHostError('Bitbucket is not configured: set BITBUCKET_TOKEN in ~/.jarvis/.env.', null),
+);
 
 /** Without a token nothing can be pushed; `open_pr` answers `host_unconfigured` before it asks. */
 const unconfiguredBranchPublisher: BranchPublisher = {
@@ -219,6 +228,12 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
 
   const redact = createRedactor([
     env.githubToken ?? '',
+    ...(env.bitbucketToken === undefined
+      ? []
+      : secretsOf({
+          token: env.bitbucketToken,
+          ...(env.bitbucketEmail === undefined ? {} : { email: env.bitbucketEmail }),
+        })),
     env.notionToken ?? '',
     env.heartbeatUrl ?? '',
     env.ntfyUrl ?? '',
@@ -228,6 +243,18 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
 
   const hub = new SseHub();
   const github = await createGitHub(env, config, logger);
+  const bitbucket: BitbucketCredentials | undefined =
+    env.bitbucketToken === undefined
+      ? undefined
+      : {
+          token: env.bitbucketToken,
+          ...(env.bitbucketEmail === undefined ? {} : { email: env.bitbucketEmail }),
+        };
+  const hasToken = env.githubToken !== undefined || bitbucket !== undefined;
+  const codeHost: CodeHost = new RoutingCodeHost(
+    github ?? unconfiguredCodeHost,
+    bitbucket === undefined ? unconfiguredBitbucket : new BitbucketCodeHost(bitbucket),
+  );
   const port = options.port ?? config.engine.port;
   let apiUrl = `http://${LOOPBACK_HOST}:${port}`;
   // The browser of a UI check must not reach Postgres either (ADR-0028).
@@ -257,7 +284,11 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
   const repoResolver: RepoResolver = {
     resolve: async (ownerSlashName) => {
       const ref = await allowedRepoResolver.resolve(ownerSlashName);
-      return { owner: ref.owner, name: ref.repo };
+      return {
+        owner: ref.owner,
+        name: ref.repo,
+        ...(ref.host === undefined ? {} : { host: ref.host }),
+      };
     },
     defaultRepo: () =>
       defaultRepo === null ? null : { owner: defaultRepo.owner, name: defaultRepo.repo },
@@ -325,10 +356,11 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
 
   // ADR-0022: the engine's own git. Without a token (and no test seam) it cannot push.
   const branchPublisher: BranchPublisher =
-    env.githubToken === undefined && options.publisherRemoteUrl === undefined
+    !hasToken && options.publisherRemoteUrl === undefined
       ? unconfiguredBranchPublisher
       : new GitBranchPublisher({
           token: env.githubToken ?? '',
+          ...(bitbucket === undefined ? {} : { bitbucket }),
           worktreesDir: join(home.root, 'worktrees'),
           baseBranch: config.repo.baseBranch,
           remote: config.repo.remote,
@@ -370,13 +402,14 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       remote: config.repo.remote,
       baseBranch: config.repo.baseBranch,
       worktreesDir: join(home.root, 'worktrees'),
-      ...(env.githubToken === undefined
+      ...(!hasToken
         ? {}
         : {
             targetRepos: {
               resolver: allowedRepoResolver,
               reposRoot: join(home.root, 'repos'),
-              token: env.githubToken,
+              token: env.githubToken ?? '',
+              ...(bitbucket === undefined ? {} : { bitbucket }),
             },
           }),
     }),
@@ -385,10 +418,10 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     devServers,
     capabilities,
     ownerPlugin,
-    codeHost: options.codeHost ?? github ?? unconfiguredCodeHost,
+    codeHost: options.codeHost ?? codeHost,
     checkRunner: new ShellCheckRunner({ env: options.env }),
     branchPublisher,
-    hostConfigured: options.codeHost !== undefined || env.githubToken !== undefined,
+    hostConfigured: options.codeHost !== undefined || hasToken,
     repos: repoResolver,
     runner,
     profile: new FileProfileStore(home.userFile, {

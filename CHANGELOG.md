@@ -13,6 +13,13 @@ its bullet in that commit. Nothing is written after a deploy: the commit the ser
 or the operator and ends with the PR number or the short sha. Docs-only and test-only commits are left out
 unless they change how people work.
 
+## 2026-12-24
+
+- **Added:** Jarvis works with Bitbucket Cloud repositories: clone, draft pull request, CI statuses (Pipelines
+  logs and re-run) and review comments. Set `BITBUCKET_TOKEN` (plus `BITBUCKET_EMAIL` for an API token), add
+  `bitbucket:<workspace>/<repo>` to `repos.allow` and reviewer account uuids to `allowlist.bitbucketReviewers`.
+  Not yet tried against a real account. Applies a database migration (ADR-0036).
+
 ## 2026-12-22
 
 - **Fixed:** the worker no longer adds Claude's signature to commits and pull requests.

@@ -48,7 +48,11 @@ describe('JarvisConfigSchema', () => {
     });
     expect(config.watch.pollSeconds).toBe(60);
     expect(config.models).toEqual({ dispatcher: 'sonnet', worker: 'sonnet', reviewer: 'sonnet' });
-    expect(config.allowlist).toEqual({ githubReviewers: [], autoAllowedCommands: [] });
+    expect(config.allowlist).toEqual({
+      githubReviewers: [],
+      bitbucketReviewers: [],
+      autoAllowedCommands: [],
+    });
     expect(config.repos).toEqual({ allow: [], allowOwnerRepos: false, allowSelf: false });
     expect(config.engine).toEqual({ port: 4310, claudeBinary: 'claude' });
     expect(config.memory).toEqual({ softCapChars: 4000, backupsKept: 20 });

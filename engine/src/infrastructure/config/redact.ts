@@ -2,6 +2,8 @@ const MASK = '[redacted]';
 
 /** Token shapes masked even when the value is not a known secret (SEC-04). */
 const TOKEN_SHAPES = [
+  /ATATT3[A-Za-z0-9_=-]{20,}/g,
+  /ATCTT3[A-Za-z0-9_=-]{20,}/g,
   /github_pat_[A-Za-z0-9_]{10,}/g,
   /gh[pousr]_[A-Za-z0-9]{10,}/g,
   /xox[abp]-[A-Za-z0-9-]{10,}/g,

@@ -2,7 +2,7 @@
 
 Where Jarvis stands, what is done, what is next. Updated as work lands — see the rules at the bottom.
 
-**Last updated:** 2026-12-22 · **Branch:** `main` ·
+**Last updated:** 2026-12-24 · **Branch:** `main` ·
 **uncommitted:** nothing
 
 Registers this file deliberately does not duplicate:
@@ -20,6 +20,9 @@ and is half-provisioned, and the laptop sleeps mid-task, so the always-on run is
 
 ## Done
 
+- **Bitbucket Cloud as a second code host** (2026-12-24, ADR-0036): clone, draft PR, statuses, Pipelines logs
+  and re-run, review comments; `bitbucket:<workspace>/<repo>` in `repos.allow`. Tested against a fake API only.
+  Next: create the Bitbucket token on the server, run one real task, and confirm the API answers as assumed.
 - **Worktree cleanup** (2026-12-22, T-40): a failed `create_task` undoes its worktree and branch; an hourly
   sweep removes worktrees of `Done`/`Cancelled` tasks 7 days after they ended, when nothing in them exists only
   locally. **Not done:** Docker containers a worker started by itself (a later sweep by task label, same

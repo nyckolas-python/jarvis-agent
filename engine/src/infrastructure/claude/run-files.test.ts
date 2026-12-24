@@ -34,7 +34,11 @@ describe('writeRunFiles', () => {
     runDir,
     config: {
       repo: { path: '/repo', remote: 'origin', baseBranch: 'main' },
-      allowlist: { githubReviewers: [], autoAllowedCommands: ['Bash(pnpm test:*)'] },
+      allowlist: {
+        githubReviewers: [],
+        bitbucketReviewers: [],
+        autoAllowedCommands: ['Bash(pnpm test:*)'],
+      },
       telemetry: {
         enabled: false,
         otlpEndpoint: 'http://127.0.0.1:4318',
@@ -346,7 +350,7 @@ describe('writeRunFiles', () => {
       const ctx = ctxOf({
         config: {
           repo: { path: '/repo', remote: 'upstream', baseBranch: 'develop' },
-          allowlist: { githubReviewers: [], autoAllowedCommands: [] },
+          allowlist: { githubReviewers: [], bitbucketReviewers: [], autoAllowedCommands: [] },
           telemetry: {
             enabled: false,
             otlpEndpoint: 'http://127.0.0.1:4318',

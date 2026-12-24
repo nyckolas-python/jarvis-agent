@@ -1,3 +1,4 @@
+import { reviewersFor } from '../code-host/reviewers-for.js';
 import type { EventActor, Task, TaskEvent } from '../../domain/index.js';
 import type { CodeHost } from '../ports/code-host.js';
 import type { ConfigProvider } from '../ports/config-provider.js';
@@ -148,7 +149,7 @@ export class CommentOnPr {
     const result =
       commentId === undefined
         ? await this.deps.codeHost.postComment(task.pr.number, body, repo)
-        : await this.deps.codeHost.editComment(commentId, body, repo);
+        : await this.deps.codeHost.editComment(task.pr.number, commentId, body, repo);
     if (!result.ok)
       await releaseDaily(this.deps, { taskId: task.id, kind: 'pr_comments', amount: 1 });
     const kind = commentId === undefined ? POSTED : EDITED;
@@ -177,7 +178,7 @@ export class CommentOnPr {
         task.pr.number,
         task.targetRepo ?? undefined,
       );
-      return isTrustedHead(pr, this.deps.config.current().allowlist.githubReviewers);
+      return isTrustedHead(pr, reviewersFor(this.deps.config.current().allowlist, task.targetRepo));
     } catch {
       return false;
     }

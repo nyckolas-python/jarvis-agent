@@ -18,6 +18,15 @@ export interface TaskCounters {
 export interface TargetRepo {
   readonly owner: string;
   readonly name: string;
+  /** ADR-0036: absent means GitHub. */
+  readonly host?: RepoHost;
+}
+
+export type RepoHost = 'bitbucket';
+
+/** How `repos.allow` and the owner name a repository: `owner/name`, or `bitbucket:workspace/repo`. */
+export function repoSlug(repo: TargetRepo): string {
+  return `${repo.host === undefined ? '' : `${repo.host}:`}${repo.owner}/${repo.name}`;
 }
 
 export interface Task {

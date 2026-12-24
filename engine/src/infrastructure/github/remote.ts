@@ -1,6 +1,8 @@
 export interface RepoRef {
   readonly owner: string;
   readonly repo: string;
+  /** ADR-0036: absent means GitHub. */
+  readonly host?: 'bitbucket';
 }
 
 const PATTERNS = [
@@ -23,7 +25,8 @@ export function defaultGitHubRepo(
 ): RepoRef | null {
   const fromRemote = remoteUrl === null ? null : parseRemote(remoteUrl);
   if (fromRemote !== null) return fromRemote;
-  const m = OWNER_SLASH_NAME.exec(allow[0]?.trim() ?? '');
+  const first = allow.find((entry) => !entry.trim().startsWith('bitbucket:'));
+  const m = OWNER_SLASH_NAME.exec(first?.trim() ?? '');
   return m?.[1] && m[2] ? { owner: m[1], repo: m[2] } : null;
 }
 

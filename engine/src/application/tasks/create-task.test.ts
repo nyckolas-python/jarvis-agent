@@ -294,6 +294,40 @@ describe('CreateTask: ui_check tasks (ADR-0018)', () => {
     expect(app.worktrees.checkedOut).toEqual([{ taskId: 'T-1', prNumber: 41 }]);
   });
 
+  it('refuses a Bitbucket repository with the reason (ADR-0036)', async () => {
+    const app = buildTestApp();
+    const thread = await app.seed.thread();
+    app.repos.allow('bitbucket:acme/widgets');
+
+    await expect(
+      app.createTask.execute(app.identity.dispatcher(thread.id), {
+        ...pr,
+        kind: 'ui_check',
+        pr: '41',
+        repo: 'bitbucket:acme/widgets',
+      }),
+    ).rejects.toThrow('does not work with a Bitbucket repository');
+    expect(app.db.tables.tasks.size).toBe(0);
+  });
+
+  it('creates a build task that carries the Bitbucket host (ADR-0036)', async () => {
+    const app = buildTestApp();
+    const thread = await app.seed.thread();
+    app.repos.allow('bitbucket:acme/widgets');
+
+    await app.createTask.execute(app.identity.dispatcher(thread.id), {
+      title: 'Fix the thing',
+      description: 'Fix it',
+      repo: 'bitbucket:acme/widgets',
+    });
+
+    expect(app.task('T-1').targetRepo).toEqual({
+      owner: 'acme',
+      name: 'widgets',
+      host: 'bitbucket',
+    });
+  });
+
   it('takes the repo from the reference, so "owner/name#41" needs no `repo` (AC-41)', async () => {
     const app = buildTestApp();
     const thread = await app.seed.thread();

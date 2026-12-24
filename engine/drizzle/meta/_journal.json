@@ -85,6 +85,13 @@
       "when": 1796200000000,
       "tag": "0011_delete_thread_journals",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798144963823,
+      "tag": "0012_task_repo_host",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { setTargetRepo } from '../../domain/index.js';
+import { repoSlug, setTargetRepo, type TargetRepo } from '../../domain/index.js';
 import { InvalidInputError } from '../errors.js';
 import type { RepoResolver } from '../ports/repo-resolver.js';
 import type { RunIdentity } from '../run-identity.js';
@@ -6,11 +6,8 @@ import { transact } from '../transaction.js';
 import type { TaskDeps } from './deps.js';
 import { loadTask, requireDispatcher } from './guards.js';
 
-function sameRepo(
-  a: { owner: string; name: string } | null,
-  b: { owner: string; name: string },
-): boolean {
-  return a !== null && a.owner === b.owner && a.name === b.name;
+function sameRepo(a: TargetRepo | null, b: TargetRepo): boolean {
+  return a !== null && repoSlug(a) === repoSlug(b);
 }
 
 export interface SetTaskTargetRepoInput {
@@ -41,8 +38,8 @@ export class SetTaskTargetRepo {
       if (!sameRepo(task.targetRepo, targetRepo)) {
         throw new InvalidInputError(
           `task ${task.id}'s worktree already exists for ` +
-            `${task.targetRepo === null ? 'the default repo' : `"${task.targetRepo.owner}/${task.targetRepo.name}"`}; ` +
-            `it cannot be moved to "${targetRepo.owner}/${targetRepo.name}" now. Pass repo to create_task instead.`,
+            `${task.targetRepo === null ? 'the default repo' : `"${repoSlug(task.targetRepo)}"`}; ` +
+            `it cannot be moved to "${repoSlug(targetRepo)}" now. Pass repo to create_task instead.`,
         );
       }
       await this.deps.writer.update(
@@ -56,7 +53,7 @@ export class SetTaskTargetRepo {
     });
   }
 
-  private async resolve(repo: string): Promise<{ owner: string; name: string }> {
+  private async resolve(repo: string): Promise<TargetRepo> {
     try {
       return await this.deps.repos.resolve(repo);
     } catch (error) {
