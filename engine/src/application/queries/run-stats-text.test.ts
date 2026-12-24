@@ -4,6 +4,8 @@ import { hoursBetween, roundUsd, statText } from './run-stats-text.js';
 describe('statText (ADR-0034)', () => {
   it.each([
     ['ghp_' + 'a'.repeat(36)],
+    ['ATATT3' + 'd'.repeat(30)],
+    ['ATCTT3' + 'e'.repeat(30)],
     ['github_pat_' + 'B'.repeat(30)],
     ['sk-ant-' + 'c'.repeat(40)],
     ['xoxb-1234567890-abcdef'],

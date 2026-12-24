@@ -62,6 +62,13 @@ const startFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeSty
  * GR-2, GR-13: the task's facts beside the conversation. It renders into the shell's
  * `#task-panel-slot` only while the owner has it open, so a hidden panel leaves the slot empty.
  */
+/** ADR-0036: `bitbucket:workspace/repo` lives on Bitbucket, a bare `owner/name` on GitHub. */
+function repoUrl(repo: string): string {
+  return repo.startsWith('bitbucket:')
+    ? `https://bitbucket.org/${repo.slice('bitbucket:'.length)}`
+    : `https://github.com/${repo}`;
+}
+
 export function TaskPanel({ thread }: { thread: ThreadDetailDto }) {
   const [open, setOpen] = useTaskPanel();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -190,7 +197,7 @@ function Facts({ thread }: { thread: ThreadDetailDto }) {
         <dt>Repo</dt>
         <dd>
           {thread.repo ? (
-            <a href={`https://github.com/${thread.repo}`} target="_blank" rel="noreferrer">
+            <a href={repoUrl(thread.repo)} target="_blank" rel="noreferrer">
               {thread.repo}
             </a>
           ) : (

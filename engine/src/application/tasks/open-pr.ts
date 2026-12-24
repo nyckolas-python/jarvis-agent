@@ -414,7 +414,10 @@ export class OpenPr {
       return {
         ok: false,
         reason: 'host_unconfigured',
-        detail: 'GitHub is not configured: set GITHUB_TOKEN in ~/.jarvis/.env and restart Jarvis.',
+        detail:
+          task.targetRepo?.host === 'bitbucket'
+            ? 'Bitbucket is not configured: set BITBUCKET_TOKEN in ~/.jarvis/.env and restart Jarvis.'
+            : 'GitHub is not configured: set GITHUB_TOKEN in ~/.jarvis/.env and restart Jarvis.',
       };
     }
     const repo = task.targetRepo ?? deps.repos.defaultRepo();

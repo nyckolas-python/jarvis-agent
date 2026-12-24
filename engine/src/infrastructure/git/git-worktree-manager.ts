@@ -271,7 +271,7 @@ export class GitWorktreeManager implements WorktreeManager {
     if (this.options.targetRepos === undefined) {
       throw new NonRetryableStartError(
         `GitWorktreeManager: task targets "${targetRepo.owner}/${targetRepo.name}" but clone-on-demand is not configured`,
-        'set up clone-on-demand (GITHUB_TOKEN and the repos allowlist in the engine config)',
+        `set up clone-on-demand (${targetRepo.host === 'bitbucket' ? 'BITBUCKET_TOKEN' : 'GITHUB_TOKEN'} and the repos allowlist in the engine config)`,
       );
     }
     const { resolver, reposRoot, token, bitbucket, cloneUrl } = this.options.targetRepos;

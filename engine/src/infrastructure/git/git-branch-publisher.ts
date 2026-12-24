@@ -319,7 +319,9 @@ export class GitBranchPublisher implements BranchPublisher {
       if (bitbucket === undefined) throw new Error('BITBUCKET_TOKEN is not set in ~/.jarvis/.env');
       return { origin: 'https://bitbucket.org/', authorization: gitAuthorization(bitbucket) };
     }
-    if (this.options.token === '') throw new Error('GITHUB_TOKEN is not set in ~/.jarvis/.env');
+    // The tests-only remote override needs no token: the header is never sent to it.
+    if (this.options.token === '' && this.options.remoteUrl === undefined)
+      throw new Error('GITHUB_TOKEN is not set in ~/.jarvis/.env');
     const basic = Buffer.from(basicCredential(this.options.token), 'utf8').toString('base64');
     return { origin: 'https://github.com/', authorization: `basic ${basic}` };
   }
