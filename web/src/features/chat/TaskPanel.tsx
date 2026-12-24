@@ -58,10 +58,6 @@ const STATE_GLYPH = { done: '✓', current: '●', pending: '○' } as const;
 
 const startFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
 
-/**
- * GR-2, GR-13: the task's facts beside the conversation. It renders into the shell's
- * `#task-panel-slot` only while the owner has it open, so a hidden panel leaves the slot empty.
- */
 /** ADR-0036: `bitbucket:workspace/repo` lives on Bitbucket, a bare `owner/name` on GitHub. */
 function repoUrl(repo: string): string {
   return repo.startsWith('bitbucket:')
@@ -69,6 +65,10 @@ function repoUrl(repo: string): string {
     : `https://github.com/${repo}`;
 }
 
+/**
+ * GR-2, GR-13: the task's facts beside the conversation. It renders into the shell's
+ * `#task-panel-slot` only while the owner has it open, so a hidden panel leaves the slot empty.
+ */
 export function TaskPanel({ thread }: { thread: ThreadDetailDto }) {
   const [open, setOpen] = useTaskPanel();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
