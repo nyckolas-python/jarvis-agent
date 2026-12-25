@@ -15,6 +15,9 @@ unless they change how people work.
 
 ## 2026-12-25
 
+- **Changed:** new task branches are named `feat/<KEY>-<slug>` or `fix/<KEY>-<slug>` (no key: `feat/<slug>`);
+  open tasks keep `jarvis/<task-id>`. The pull request the engine writes says `## Checks` and names the real
+  base branch, and workers are told not to mention the tool in other repositories.
 - **Added:** each repository of `repos.allow` can have its own base branch: `repos.baseBranches`, for example
   `{"bitbucket:acme/site": "release/next"}`. Without an entry `repo.baseBranch` applies, as before (#1).
 

@@ -174,3 +174,14 @@ describe('describeJournalEvent', () => {
     );
   });
 });
+
+describe('describeJournalEvent: the base branch', () => {
+  const data = { command: 'pnpm test', baseSha: 'b'.repeat(40), base: 'release/next' };
+
+  it.each([
+    ['check_preexisting', 'fails on release/next too'],
+    ['check_base_result', 'on release/next ('],
+  ])('%s names it', (type, expected) => {
+    expect(describeOf(type, data).text).toContain(expected);
+  });
+});

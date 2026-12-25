@@ -1,8 +1,10 @@
+import { baseBranchOf } from '@jarvis/shared';
 import {
   requestPermission,
   type PermissionRequest,
   type Task,
   type TaskEvent,
+  repoSlug,
 } from '../../domain/index.js';
 import type { BodyOf } from '../conversation/message-bodies.js';
 import type { ConfigProvider } from '../ports/config-provider.js';
@@ -74,7 +76,7 @@ export async function proposeChecks(
     threadId: task.threadId,
     taskId: task.id,
     tool: CHECKS_UPDATE_TOOL,
-    description: `main's AGENTS.md now lists check commands you have not approved. Jarvis runs them on your machine as your user. Approve to use the new list, deny to keep the current one. Until you answer, ${task.id} keeps running the approved list.`,
+    description: `${baseBranchOf(deps.config.current(), task.targetRepo ? repoSlug(task.targetRepo) : null)}'s AGENTS.md now lists check commands you have not approved. Jarvis runs them on your machine as your user. Approve to use the new list, deny to keep the current one. Until you answer, ${task.id} keeps running the approved list.`,
     input: { previous: [...previous], proposed: [...fresh], added },
     at: deps.clock.now(),
     timeoutMinutes: deps.config.current().limits.permissionTimeoutMinutes,

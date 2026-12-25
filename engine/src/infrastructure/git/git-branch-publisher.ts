@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isPublishableBranch } from '../../domain/index.js';
 import type {
   BranchPublisher,
   BranchStatus,
@@ -63,7 +64,8 @@ const REFUSED =
  *   other key the worker wrote is not read. The ADR's explicit flags are passed as well, as a
  *   second layer.
  * - The URL is built here from the task's repo, never from `remote get-url`; the refspec is
- *   `<sha>:refs/heads/jarvis/<taskId>`, no force, no tags; the token travels as an
+ *   `<sha>:refs/heads/<branch>` for a task branch only, no force, no tags (the first push adds
+ *   an empty lease, so it can only create the branch); the token travels as an
  *   `http.https://github.com/.extraheader` entry in `GIT_CONFIG_*` environment variables, so it is
  *   in no argv and in no file.
  */
@@ -121,13 +123,21 @@ export class GitBranchPublisher implements BranchPublisher {
     readonly taskId: string;
     readonly repo: RepoTarget;
     readonly sha: string;
+    readonly branch: string;
+    readonly createOnly: boolean;
+    readonly base?: string;
   }): Promise<PushResult> {
-    const { taskId, repo, sha } = input;
+    const { taskId, repo, sha, branch, createOnly } = input;
     if (!TASK_ID.test(taskId)) throw new Error(`Invalid task id: ${JSON.stringify(taskId)}`);
     if (!SHA.test(sha)) throw new Error(`Invalid commit id: ${JSON.stringify(sha)}`);
     if (!isSegment(repo.owner) || !isSegment(repo.name)) {
       throw new Error(`Invalid repository: ${JSON.stringify(`${repo.owner}/${repo.name}`)}`);
     }
+
+    if (!isPublishableBranch(branch, taskId, input.base ?? this.options.baseBranch)) {
+      throw new Error(`Not a task branch: ${JSON.stringify(branch)}`);
+    }
+    const ref = `refs/heads/${branch}`;
 
     let scratch: string | null = null;
     try {
@@ -150,8 +160,9 @@ export class GitBranchPublisher implements BranchPublisher {
           'push',
           '--no-verify',
           '--no-follow-tags',
+          ...(createOnly ? [`--force-with-lease=${ref}:`] : []),
           url,
-          `${sha}:refs/heads/jarvis/${taskId}`,
+          `${sha}:${ref}`,
         ],
         {
           cwd: gitDir,
@@ -165,7 +176,12 @@ export class GitBranchPublisher implements BranchPublisher {
       const detail = this.redact(text).replaceAll(scratch ?? '\0', '<scratch>');
       return {
         ok: false,
-        reason: REFUSED.test(detail) ? 'rejected' : 'unreachable',
+        reason:
+          createOnly && detail.includes('stale info')
+            ? 'taken'
+            : REFUSED.test(detail)
+              ? 'rejected'
+              : 'unreachable',
         detail: detail.slice(0, 2000),
       };
     } finally {
@@ -194,7 +210,15 @@ export class GitBranchPublisher implements BranchPublisher {
       });
       const url = this.options.remoteUrl?.(repo) ?? gitUrl(repo);
       await this.git(
-        [...HARDENING, 'fetch', '--quiet', '--depth=1', '--no-tags', url, input.base ?? this.options.baseBranch],
+        [
+          ...HARDENING,
+          'fetch',
+          '--quiet',
+          '--depth=1',
+          '--no-tags',
+          url,
+          input.base ?? this.options.baseBranch,
+        ],
         {
           cwd: gitDir,
           env: this.pushEnv(url, repo),
@@ -279,7 +303,13 @@ export class GitBranchPublisher implements BranchPublisher {
     for (const remote of new Set([this.options.remote, 'origin'])) {
       try {
         await this.git(
-          [...READ_ONLY, 'rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${baseBranch}`],
+          [
+            ...READ_ONLY,
+            'rev-parse',
+            '--verify',
+            '--quiet',
+            `refs/remotes/${remote}/${baseBranch}`,
+          ],
           { cwd, env: this.baseEnv() },
         );
         return `${remote}/${baseBranch}`;

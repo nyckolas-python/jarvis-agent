@@ -535,3 +535,12 @@ Confirmation:
   ADR-0019), after which the "does not guarantee" paragraph can shrink; the commands editable on the card;
   a per-repository check environment next to `ui.repos`; the engine requiring evidence that `reviewer`
   ran before accepting `open_pr`.
+
+## Amendment 2026-12-25: branch names
+
+Wherever this record says `jarvis/<task-id>`, the branch is now the one stored with the task:
+`<feat|fix>/<KEY>-<slug>` or `<feat|fix>/<slug>`, with `-2`, `-3`, … when the name is taken. Tasks started
+earlier keep `jarvis/<task-id>`. The engine pushes only such a name and never the base branch. The first push
+carries `--force-with-lease=<ref>:` (an empty expected value), so it can only create the branch; when the name
+turns out to be taken, the task's branch is renamed and pushed under the next one. Later pushes are plain
+fast-forward pushes.

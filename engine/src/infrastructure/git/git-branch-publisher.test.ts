@@ -120,9 +120,15 @@ describe('GitBranchPublisher.push: what is run (ADR-0022)', () => {
     const sha = fx.commit('b.txt');
     const h = publisher();
 
-    expect(await h.publisher.push({ taskId: 'T-1', repo: { owner: 'o', name: 'r' }, sha })).toEqual(
-      { ok: true },
-    );
+    expect(
+      await h.publisher.push({
+        taskId: 'T-1',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        repo: { owner: 'o', name: 'r' },
+        sha,
+      }),
+    ).toEqual({ ok: true });
 
     const { args } = pushCall(h.calls);
     expect(args.at(-1)).toBe(`${sha}:refs/heads/jarvis/T-1`);
@@ -146,7 +152,13 @@ describe('GitBranchPublisher.push: what is run (ADR-0022)', () => {
     const sha = fx.commit('b.txt');
     const h = publisher();
 
-    await h.publisher.push({ taskId: 'T-1', repo: { owner: 'o', name: 'r' }, sha });
+    await h.publisher.push({
+      taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
+      repo: { owner: 'o', name: 'r' },
+      sha,
+    });
 
     const { args } = pushCall(h.calls);
     for (const setting of [
@@ -182,7 +194,13 @@ describe('GitBranchPublisher.push: what is run (ADR-0022)', () => {
       },
     });
 
-    await p.push({ taskId: 'T-1', repo: { owner: 'burnjohn', name: 'quick-blog' }, sha });
+    await p.push({
+      taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
+      repo: { owner: 'burnjohn', name: 'quick-blog' },
+      sha,
+    });
 
     expect(pushCall(calls).args.at(-2)).toBe('https://github.com/burnjohn/quick-blog.git');
     expect(pushCall(calls).args.join(' ')).not.toContain('evil.example');
@@ -193,7 +211,13 @@ describe('GitBranchPublisher.push: what is run (ADR-0022)', () => {
     const sha = fx.commit('b.txt');
     const h = publisher();
 
-    await h.publisher.push({ taskId: 'T-1', repo: { owner: 'o', name: 'r' }, sha });
+    await h.publisher.push({
+      taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
+      repo: { owner: 'o', name: 'r' },
+      sha,
+    });
 
     const { env } = pushCall(h.calls);
     expect(env).toMatchObject({
@@ -220,7 +244,13 @@ describe('GitBranchPublisher.push: what is run (ADR-0022)', () => {
     const sha = fx.commit('b.txt');
     const h = publisher();
 
-    await h.publisher.push({ taskId: 'T-1', repo: { owner: 'o', name: 'r' }, sha });
+    await h.publisher.push({
+      taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
+      repo: { owner: 'o', name: 'r' },
+      sha,
+    });
 
     const env = pushCall(h.calls).env ?? {};
     expect(Object.keys(env).sort()).toEqual(
@@ -266,7 +296,13 @@ describe('GitBranchPublisher.push: what is run (ADR-0022)', () => {
       },
     });
 
-    await h.publisher.push({ taskId: 'T-1', repo: { owner: 'o', name: 'r' }, sha });
+    await h.publisher.push({
+      taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
+      repo: { owner: 'o', name: 'r' },
+      sha,
+    });
 
     expect(scratch).not.toBe('');
     expect(scratch).not.toBe(fx.repo);
@@ -276,14 +312,65 @@ describe('GitBranchPublisher.push: what is run (ADR-0022)', () => {
   });
 
   it.each([
-    ['a task id', { taskId: 'T-1; rm', sha: 'a'.repeat(40), repo: { owner: 'o', name: 'r' } }],
-    ['a sha', { taskId: 'T-1', sha: 'HEAD', repo: { owner: 'o', name: 'r' } }],
-    ['a sha that is an option', { taskId: 'T-1', sha: '--force', repo: { owner: 'o', name: 'r' } }],
-    ['an owner', { taskId: 'T-1', sha: 'a'.repeat(40), repo: { owner: 'o/..', name: 'r' } }],
-    ['a repo name', { taskId: 'T-1', sha: 'a'.repeat(40), repo: { owner: 'o', name: '..' } }],
+    [
+      'a task id',
+      {
+        taskId: 'T-1; rm',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        sha: 'a'.repeat(40),
+        repo: { owner: 'o', name: 'r' },
+      },
+    ],
+    [
+      'a sha',
+      {
+        taskId: 'T-1',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        sha: 'HEAD',
+        repo: { owner: 'o', name: 'r' },
+      },
+    ],
+    [
+      'a sha that is an option',
+      {
+        taskId: 'T-1',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        sha: '--force',
+        repo: { owner: 'o', name: 'r' },
+      },
+    ],
+    [
+      'an owner',
+      {
+        taskId: 'T-1',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        sha: 'a'.repeat(40),
+        repo: { owner: 'o/..', name: 'r' },
+      },
+    ],
+    [
+      'a repo name',
+      {
+        taskId: 'T-1',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        sha: 'a'.repeat(40),
+        repo: { owner: 'o', name: '..' },
+      },
+    ],
     [
       'a repo name with a slash',
-      { taskId: 'T-1', sha: 'a'.repeat(40), repo: { owner: 'o', name: 'r/x' } },
+      {
+        taskId: 'T-1',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        sha: 'a'.repeat(40),
+        repo: { owner: 'o', name: 'r/x' },
+      },
     ],
   ])('refuses %s that is not what it should be', async (_label, input) => {
     const h = publisher();
@@ -301,7 +388,13 @@ describe('GitBranchPublisher.push: failures', () => {
           ? Promise.reject(new GitError(args, 1, stderr))
           : runGit(args, options),
     }).publisher;
-  const input = () => ({ taskId: 'T-1', repo: { owner: 'o', name: 'r' }, sha: fx.commit('b.txt') });
+  const input = () => ({
+    taskId: 'T-1',
+    branch: 'jarvis/T-1',
+    createOnly: false,
+    repo: { owner: 'o', name: 'r' },
+    sha: fx.commit('b.txt'),
+  });
 
   it.each([
     [' ! [rejected]        abc -> jarvis/T-1 (non-fast-forward)'],
@@ -384,5 +477,38 @@ describe('GitBranchPublisher when repo.remote is not the clone’s origin', () =
 
     expect((await subject.status('T-1', 'release/next')).commitsAhead).toBe(1);
     expect(await subject.mergeBase('T-1', 'release/next')).toBe(next);
+  });
+});
+
+describe('GitBranchPublisher.push: task branches', () => {
+  const repo = { owner: 'o', name: 'r' };
+  const push = (p: GitBranchPublisher, branch: string, createOnly: boolean) =>
+    p.push({ taskId: 'T-1', repo, sha: fx.commit(`${createOnly}.txt`), branch, createOnly });
+
+  it('leases the first push against a missing branch, so it can only create it', async () => {
+    const h = publisher();
+
+    expect(await push(h.publisher, 'fix/ABC-123-timeout', true)).toEqual({ ok: true });
+
+    const args = h.calls.find((c) => c.args.includes('push'))?.args ?? [];
+    expect(args).toContain('--force-with-lease=refs/heads/fix/ABC-123-timeout:');
+    expect(args.at(-1)).toMatch(/:refs\/heads\/fix\/ABC-123-timeout$/);
+  });
+
+  it('answers "taken" and leaves somebody else’s branch alone', async () => {
+    const theirs = git(fx.repo, 'rev-parse', 'HEAD');
+    git(fx.repo, 'push', '--quiet', fx.bare, `${theirs}:refs/heads/feat/theirs`);
+
+    const result = await push(publisher().publisher, 'feat/theirs', true);
+
+    expect(result).toMatchObject({ ok: false, reason: 'taken' });
+    expect(git(fx.bare, 'rev-parse', 'refs/heads/feat/theirs')).toBe(theirs);
+  });
+
+  it.each(['main', 'develop', 'jarvis/T-2'])('refuses to push to %s', async (branch) => {
+    const h = publisher();
+
+    await expect(push(h.publisher, branch, false)).rejects.toThrow(/Not a task branch/);
+    expect(h.calls.some((c) => c.args.includes('push'))).toBe(false);
   });
 });

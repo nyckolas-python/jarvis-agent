@@ -62,7 +62,14 @@ describe('OpenPr — the green path', () => {
       timeoutMs: 15 * 60_000,
     });
     expect(app.branchPublisher.pushes).toEqual([
-      { taskId: task.id, repo: { owner: 'acme', name: 'app' }, sha: SHA },
+      {
+        taskId: task.id,
+        repo: { owner: 'acme', name: 'app' },
+        sha: SHA,
+        branch: `jarvis/${task.id}`,
+        createOnly: true,
+        base: 'main',
+      },
     ]);
     const [created] = app.codeHost.pullRequests;
     expect(created?.input).toMatchObject({
@@ -71,7 +78,8 @@ describe('OpenPr — the green path', () => {
       title: TEXT.title,
     });
     expect(created?.input.body).toContain(TEXT.body);
-    expect(created?.input.body).toContain('## Checks (run by Jarvis)');
+    expect(created?.input.body).toContain('## Checks');
+    expect(created?.input.body).not.toContain('Jarvis');
     expect(created?.input.body).toMatch(/- ✓ `pnpm test` — .* \(a1b2c3d\)/);
     expect(app.task(task.id)).toMatchObject({
       stage: 'PR Open',
@@ -731,6 +739,21 @@ describe('OpenPr — red on main too', () => {
     expect(body).toContain('`pnpm test` — red on b4s3b4s as well; CI decides.');
     expect(body).toContain('Output on this branch');
     expect(body).toContain('boom');
+  });
+
+  it('names the repository’s real base branch in the PR body and the journal', async () => {
+    const { app, task, worker } = await setup();
+    const current = app.config.current();
+    app.config.set({ ...current, repo: { ...current.repo, baseBranch: 'release/next' } });
+    redBoth(app, 'pnpm test');
+
+    await app.openPr.execute(worker, TEXT);
+
+    expect(app.codeHost.pullRequests[0]?.input.body).toContain('## Fails on release/next too');
+    for (const type of ['check_preexisting', 'check_base_result']) {
+      expect(ofType(app, type)[0]?.data, type).toMatchObject({ base: 'release/next' });
+    }
+    expect(app.task(task.id).stage).toBe('PR Open');
   });
 
   it('counts a retry when the command is green on main', async () => {
@@ -1535,5 +1558,35 @@ describe('OpenPr — pushed commits are counted per day', () => {
 
     app.branchPublisher.pushResult = { ok: true };
     expect(await app.openPr.execute(worker, TEXT)).toMatchObject({ ok: true });
+  });
+});
+
+describe('OpenPr — a branch name taken on the remote', () => {
+  it('pushes a fix round to the same branch, no longer create-only', async () => {
+    const { app, task, worker } = await setup('Implementing');
+    await app.openPr.execute(worker, TEXT);
+    app.branchPublisher.sha = 'f'.repeat(40);
+
+    expect(await app.openPr.execute(worker, {})).toMatchObject({ ok: true });
+
+    expect(app.branchPublisher.pushes.map((p) => [p.branch, p.createOnly])).toEqual([
+      [`jarvis/${task.id}`, true],
+      [`jarvis/${task.id}`, false],
+    ]);
+  });
+
+  it('renames the task branch before the first push and opens the PR from the new name', async () => {
+    const { app, task, worker } = await setup('Implementing');
+    app.branchPublisher.pushQueue.push({ ok: false, reason: 'taken', detail: 'stale info' });
+
+    expect(await app.openPr.execute(worker, TEXT)).toMatchObject({ ok: true });
+
+    const renamed = `jarvis/${task.id}-2`;
+    expect(app.branchPublisher.pushes.map((p) => [p.branch, p.createOnly])).toEqual([
+      [`jarvis/${task.id}`, true],
+      [renamed, true],
+    ]);
+    expect(app.task(task.id).branch).toBe(renamed);
+    expect(app.codeHost.pullRequests[0]?.input.head).toBe(renamed);
   });
 });

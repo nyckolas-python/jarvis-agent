@@ -156,7 +156,7 @@ describe('agent tools: dispatcher', () => {
     const replied = await call(http, 'reply', token, { text: 'On it.' });
     const listed = await call(http, 'list_tasks', token);
 
-    expect(created.json()).toEqual({ taskId: 'T-1', branch: 'jarvis/T-1' });
+    expect(created.json()).toEqual({ taskId: 'T-1', branch: 'feat/task-1' });
     expect(replied.json()).toEqual({ messageId: expect.any(String) });
     expect(listed.json().text).toContain('T-1');
     expect(app.messagesOf(thread.id).some((m) => m.kind === 'jarvis')).toBe(true);

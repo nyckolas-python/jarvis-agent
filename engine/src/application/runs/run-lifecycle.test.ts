@@ -17,7 +17,7 @@ describe('first message of a worker run ("Run context")', () => {
       [
         '## Run context',
         'taskId: T-1',
-        'branch: jarvis/T-1',
+        'branch: feat/task-1',
         'artifactsDir: /jarvis/tasks/T-1',
         'stage: Context',
         'taskKind: build',

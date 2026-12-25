@@ -27,6 +27,12 @@ export type WorktreeInspection =
       readonly entries: readonly string[];
     };
 
+export interface BranchRequest {
+  readonly name: string;
+  /** A new task: a name taken locally or on the remote gets `-2`, `-3`, …; else it is used as is. */
+  readonly fresh?: boolean;
+}
+
 export interface WorktreeManager {
   /**
    * Idempotent: a second call for the same task returns the existing worktree. A call that fails
@@ -34,11 +40,20 @@ export interface WorktreeManager {
    * `targetRepo` (ADR-0012) creates the worktree against that repo (cloned on demand) instead of the
    * configured default; null/absent keeps today's behaviour.
    */
-  create(taskId: string, targetRepo?: { owner: string; name: string } | null): Promise<Worktree>;
+  create(
+    taskId: string,
+    targetRepo?: { owner: string; name: string } | null,
+    branch?: BranchRequest,
+  ): Promise<Worktree>;
+  /**
+   * Renames the task's branch `from` to the next name free locally, and returns it. Used when
+   * somebody else's branch took the name on the remote before the first push.
+   */
+  renameBranch(taskId: string, from: string): Promise<string>;
   /**
    * ADR-0018: a worktree standing on an existing pull request's head, for a `ui_check` task. The
-   * local branch is `jarvis-check/<taskId>` — a different prefix from `jarvis/*`, so no push rule
-   * written for task branches can ever match a branch holding someone else's commits. Idempotent.
+   * local branch is `jarvis-check/<taskId>` — never a task branch name, so no push
+   * can ever match a branch holding someone else's commits. Idempotent.
    */
   createForPullRequest(
     taskId: string,
@@ -47,7 +62,7 @@ export interface WorktreeManager {
   ): Promise<Worktree>;
   /**
    * docs/specs/research-tasks.md: where a `research` worker stands. With a repo, a detached worktree
-   * on the repo's base branch — no branch is created, so nothing under `jarvis/` exists and nothing
+   * on the repo's base branch — no branch is created, so nothing
    * the worker could commit has a name to be pushed under. Without one, an empty directory that is
    * no repository at all. `branch` is the base branch name, or `''` without a repo. Idempotent.
    */

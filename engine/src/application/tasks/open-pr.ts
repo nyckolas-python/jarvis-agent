@@ -301,6 +301,20 @@ function skippedSection(skipped: readonly Skipped[]): string {
   return ['## Checks skipped locally — CI decides', ...items].join('\n\n');
 }
 
+/** Somebody else's branch has the name on the remote: the task takes the next one. */
+async function renameTaskBranch(deps: OpenPrDeps, taskId: string, from: string): Promise<string> {
+  const to = await deps.worktrees.renameBranch(taskId, from);
+  await transact(deps, async (tx, outbox) => {
+    const task = await tx.tasks.get(taskId);
+    if (task === null) return;
+    await deps.writer.update(tx, outbox, { ...task, branch: to }, 'branch_renamed', 'system', {
+      from,
+      to,
+    });
+  });
+  return to;
+}
+
 function duration(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
@@ -310,8 +324,9 @@ function failsOnMain(input: {
   readonly results: readonly CheckResult[];
   readonly preexisting: readonly string[];
   readonly baseSha: string | null;
+  readonly baseBranch: string;
 }): string {
-  const base = input.baseSha === null ? 'main' : sha7(input.baseSha);
+  const base = input.baseSha === null ? input.baseBranch : sha7(input.baseSha);
   const items = input.preexisting.map((command) => {
     const tail = input.results.find((r) => r.command === command)?.tail ?? '';
     const lastLines = tail.split('\n').slice(-20).join('\n');
@@ -320,7 +335,7 @@ function failsOnMain(input: {
       `<details><summary>Output on this branch</summary>\n\n\`\`\`\n${lastLines}\n\`\`\`\n\n</details>`,
     ].join('\n\n');
   });
-  return ['## Fails on main too', ...items].join('\n\n');
+  return [`## Fails on ${input.baseBranch} too`, ...items].join('\n\n');
 }
 
 /** The engine's own claim, appended to the worker's PR text: what ran, how it ended, on which commit. */
@@ -332,13 +347,14 @@ function pullRequestBody(input: {
   readonly preexisting: readonly string[];
   readonly baseSha: string | null;
   readonly skipped: readonly Skipped[];
+  readonly baseBranch: string;
 }): string {
   const lines = input.results.map(
     (r) =>
       `- ${isRed(r) ? '✗' : '✓'} \`${r.command}\` — ${duration(r.durationMs)} (${sha7(input.headSha)})`,
   );
   const sections = [input.body.trimEnd()];
-  if (lines.length > 0) sections.push('## Checks (run by Jarvis)', lines.join('\n'));
+  if (lines.length > 0) sections.push('## Checks', lines.join('\n'));
   if (input.preexisting.length > 0) sections.push(failsOnMain(input));
   if (input.skipped.length > 0) sections.push(skippedSection(input.skipped));
   const defining = pathsDefiningChecks(input.changedFiles);
@@ -655,11 +671,12 @@ export class OpenPr {
       await deps.writer.note(tx, task.id, 'checks_fixed', 'system', {
         commands: fresh,
         source: 'base_refresh',
+        base: baseOf(deps.config.current(), task),
         cardId: null,
         previous: frozen,
       });
       const body: BodyOf<'system'> = {
-        text: `Checks narrowed from main's AGENTS.md: ${frozen.join(', ')} → ${fresh.join(', ')}.`,
+        text: `Checks narrowed from ${baseOf(deps.config.current(), task)}'s AGENTS.md: ${frozen.join(', ')} → ${fresh.join(', ')}.`,
       };
       await deps.messages.post(tx, outbox, {
         threadId: task.threadId,
@@ -785,6 +802,7 @@ export class OpenPr {
           command,
           baseSha,
           headSha,
+          base: baseOf(deps.config.current(), fresh),
         });
       }
       const complete = results.length === commands.length;
@@ -947,7 +965,21 @@ export class OpenPr {
       };
     }
 
-    const pushed = await deps.branchPublisher.push({ taskId: task.id, repo, sha: headSha });
+    const base = baseOf(deps.config.current(), task);
+    // Until the branch was pushed once it may only be created, never moved: it could be another's.
+    const createOnly =
+      task.pr === null &&
+      !(await transact(deps, (tx) => tx.journal.list(task.id))).some(
+        (event) => event.type === 'branch_pushed',
+      );
+    let branch = task.branch;
+    const push = () =>
+      deps.branchPublisher.push({ taskId: task.id, repo, sha: headSha, branch, createOnly, base });
+    let pushed = await push();
+    for (let tries = 0; !pushed.ok && pushed.reason === 'taken' && tries < 5; tries += 1) {
+      branch = await renameTaskBranch(deps, task.id, branch);
+      pushed = await push();
+    }
     if (!pushed.ok) {
       await releaseDaily(deps, { taskId: task.id, kind: 'commits', amount: commits });
       await transact(deps, (tx) =>
@@ -957,7 +989,7 @@ export class OpenPr {
           detail: pushed.detail,
         }),
       );
-      return pushed.reason === 'rejected'
+      return pushed.reason !== 'unreachable'
         ? {
             ok: false,
             reason: 'push_rejected',
@@ -968,7 +1000,7 @@ export class OpenPr {
     await transact(deps, (tx) =>
       deps.writer.note(tx, task.id, 'branch_pushed', 'system', {
         headSha,
-        branch: task.branch,
+        branch,
         commits,
         commitsAhead,
         reserved: true,
@@ -984,8 +1016,8 @@ export class OpenPr {
     } else {
       const made = await deps.codeHost.createPullRequest(
         {
-          head: task.branch,
-          base: baseOf(deps.config.current(), task),
+          head: branch,
+          base,
           title: input.input.title ?? '',
           body: pullRequestBody({
             body: input.input.body ?? '',
@@ -995,6 +1027,7 @@ export class OpenPr {
             skipped: input.skipped,
             headSha,
             changedFiles: input.status.changedFiles,
+            baseBranch: base,
           }),
         },
         task.targetRepo ?? undefined,
@@ -1038,7 +1071,7 @@ export class OpenPr {
 
       if (!firstPr && input.green.preexisting.length > 0) {
         const note: BodyOf<'system'> = {
-          text: `Fails on main too: ${input.green.preexisting.join(', ')}`,
+          text: `Fails on ${base} too: ${input.green.preexisting.join(', ')}`,
         };
         await deps.messages.post(tx, outbox, {
           threadId: task.threadId,

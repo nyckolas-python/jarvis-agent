@@ -11,7 +11,12 @@ export interface BranchStatus {
 
 export type PushResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'rejected' | 'unreachable'; readonly detail: string };
+  | {
+      readonly ok: false;
+      /** `taken`: a `createOnly` push found the branch already on the remote. */
+      readonly reason: 'rejected' | 'unreachable' | 'taken';
+      readonly detail: string;
+    };
 
 /**
  * ADR-0022: the engine's own git, run in a task's worktree. The worker never pushes; this does,
@@ -23,13 +28,17 @@ export interface BranchPublisher {
   /** `base` is the task repo's base branch; the configured `repo.baseBranch` when left out. */
   status(taskId: string, base?: string): Promise<BranchStatus>;
   /**
-   * Pushes exactly `sha` to `refs/heads/jarvis/<taskId>` of `repo`, fast-forward only. Never
-   * throws for a refusal or a network error; the `detail` is redacted.
+   * Pushes exactly `sha` to `refs/heads/<branch>` of `repo`, fast-forward only. With
+   * `createOnly` the branch must not exist there yet. Refuses `base` and any name that is not a
+   * task branch. Never throws for a refusal or a network error; the `detail` is redacted.
    */
   push(input: {
     readonly taskId: string;
     readonly repo: RepoTarget;
     readonly sha: string;
+    readonly branch: string;
+    readonly createOnly: boolean;
+    readonly base?: string;
   }): Promise<PushResult>;
   /**
    * The file's content at the tip of the remote base branch, fetched now (not the worktree's

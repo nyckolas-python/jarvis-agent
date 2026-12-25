@@ -41,7 +41,7 @@ describe('GetTasks', () => {
       ci: 'running',
       prNumber: 7,
       prUrl: PR.url,
-      branch: 'jarvis/T-1',
+      branch: 'feat/task-1',
       runCount: 2,
       costUsd: 0.5,
     });
@@ -202,7 +202,7 @@ describe('GetTask', () => {
         'system: Checks failed on a1b2c3d (attempt 1/3) — pnpm test',
         'system: Stage: Verifying → Implementing',
         'system: Checks passed on a1b2c3d',
-        'system: Branch jarvis/T-1 pushed at a1b2c3d',
+        'system: Branch feat/task-1 pushed at a1b2c3d',
         'system: Stage: Verifying → PR Open',
         `system: Draft PR #7 opened: ${PR.url}`,
       ]),

@@ -1,3 +1,4 @@
+import { isPublishableBranch } from '../../domain/index.js';
 import {
   ArtifactNameSchema,
   JarvisConfigSchema,
@@ -115,6 +116,7 @@ export class FakeWorktreeManager implements WorktreeManager {
   async create(
     taskId: string,
     targetRepo?: { owner: string; name: string } | null,
+    branch?: { name: string },
   ): Promise<Worktree> {
     if (this.failure !== null) {
       const error = this.failure;
@@ -127,9 +129,16 @@ export class FakeWorktreeManager implements WorktreeManager {
       targetRepo === undefined || targetRepo === null
         ? `/jarvis/worktrees/${taskId}`
         : `/jarvis/repos/${targetRepo.owner}/${targetRepo.name}/worktrees/${taskId}`;
-    const worktree = { branch: `jarvis/${taskId}`, path };
+    const worktree = { branch: branch?.name ?? `jarvis/${taskId}`, path };
     this.created.push(worktree);
     return worktree;
+  }
+
+  readonly renamed: { taskId: string; from: string }[] = [];
+
+  async renameBranch(taskId: string, from: string): Promise<string> {
+    this.renamed.push({ taskId, from });
+    return `${from}-2`;
   }
 
   /** ADR-0018: records the PR it was asked to check out, on a `jarvis-check/*` branch. */
@@ -725,7 +734,15 @@ export class FakeBranchPublisher implements BranchPublisher {
   state: BranchStatus = { dirtyFiles: [], commitsAhead: 1, changedFiles: ['src/a.ts'] };
   /** What `push` answers; the default pretends it went through. */
   pushResult: PushResult = { ok: true };
-  readonly pushes: { taskId: string; repo: RepoTarget; sha: string }[] = [];
+  readonly pushes: {
+    taskId: string;
+    repo: RepoTarget;
+    sha: string;
+    branch: string;
+    createOnly: boolean;
+  }[] = [];
+  /** Answers for the next pushes, ahead of `pushResult`. */
+  readonly pushQueue: PushResult[] = [];
   readonly statusCalls: string[] = [];
   /** Path → content of what the remote base branch holds; a missing path answers `null`. */
   readonly baseFiles = new Map<string, string>();
@@ -784,9 +801,19 @@ export class FakeBranchPublisher implements BranchPublisher {
     return this.state;
   }
 
-  async push(input: { taskId: string; repo: RepoTarget; sha: string }): Promise<PushResult> {
+  async push(input: {
+    taskId: string;
+    repo: RepoTarget;
+    sha: string;
+    branch: string;
+    createOnly: boolean;
+    base?: string;
+  }): Promise<PushResult> {
+    if (!isPublishableBranch(input.branch, input.taskId, input.base ?? 'main')) {
+      throw new Error(`Not a task branch: ${input.branch}`);
+    }
     this.pushes.push(input);
-    return this.pushResult;
+    return this.pushQueue.shift() ?? this.pushResult;
   }
 }
 
