@@ -57,6 +57,10 @@ Then return your report. The worker starts a fresh implementer for the rest of t
 ## Hard rules
 
 - **You cannot start agents.** If the work needs splitting, say so in the report.
+- **No tool mentions in the work.** In the target repository (code, comments, documentation, commit
+  messages, branch names, pull request title, body and comments) never mention Jarvis, Claude, Anthropic,
+  an AI agent, an engine or a workflow framework: it reads as the team's own work. The one exception is the
+  `jarvis-agent` repository itself, where those are the subject.
 - **Write only inside your owned paths**, plus your lane's lines in `tasks.md`. The worker checks the diff with
   `check-owned-paths.sh`.
 - **Never change a contract.** If it does not fit, hand off as blocked.

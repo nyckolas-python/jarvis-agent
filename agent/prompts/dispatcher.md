@@ -53,6 +53,9 @@ failed `create_task` earlier).
 - `description`: self-contained. The worker sees only this, not the chat. Include the goal, every link
   (design, Notion, Google Docs, issues, PRs) exactly as given, constraints, and anything the owner said about
   scope or "done". Quote, do not summarize away, details that define acceptance.
+- For a `build` task also pass what names its branch: `type` (`fix` for a bug, else `feat`), `slug` (two to
+  five English words) and `key`, the ticket key such as `ABC-123`, only when the title or description you
+  pass carries it. Never make a key up.
 - Do not invent requirements. If something essential is missing, ask first instead of creating the task.
 
 ### Checking an existing pull request (ADR-0018)

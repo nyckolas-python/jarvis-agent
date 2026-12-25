@@ -103,7 +103,7 @@ Names in the product are in English.
 | `Console`            | The live view of a `Run` in the web app: model text, tool calls, results, errors                                                      |
 | `Task`               | A unit of work: from the message to the end of PR follow-up                                                                           |
 | `Task Stage`         | `Intake`, `Context`, `Spec Review`, `Implementing`, `Verifying`, `Reviewing`, `PR Open`, `Fixing`, `Done`, `Blocked`, `Failed`, `Cancelled` |
-| `Worktree`           | A separate git working copy and a `jarvis/<task-id>` branch for one `Task`                                                            |
+| `Worktree`           | A separate git working copy and a `feat/…` or `fix/…` branch for one `Task`                                                            |
 | `Watcher`            | The part of the engine that polls GitHub on a timer and turns CI and review changes into events without involving the model           |
 | `SDD Artifacts`      | `context.md`, `spec.md`, `plan.md`, `tasks.md`, `result.md` in the task folder                                                        |
 | `Task Journal`       | The chronology of the task's events in the database                                                                                   |
@@ -174,7 +174,8 @@ thread. A new message appears only when a human action is needed or there is a r
 ## Requirements: Dispatcher
 
 **DSP-01. Task intake.** When a message is a code-change request, the dispatcher creates a
-`Task`, the engine creates a `Worktree` and a `jarvis/<task-id>` branch, and a reply arrives in
+`Task`, the engine creates a `Worktree` and a `<feat|fix>/<KEY>-<slug>` branch (without a ticket key,
+`<feat|fix>/<slug>`), and a reply arrives in
 the thread: what was taken on, the branch, and what will count as done.
 
 **DSP-02. Worker launch.** The engine launches a worker in the task's `Worktree` with the links
@@ -388,7 +389,8 @@ denied to the worker, because the engine pushes and opens the PR (ADR-0022). Eve
 goes through a `Permission Request` (SLK-05).
 
 **SEC-02. Write boundaries.** The worker changes files only in its own `Worktree`. Pushes go
-only to `jarvis/*` branches. Pushing to the base branch, merging, deleting branches, and
+only to the task's own branch (or `jarvis/<task-id>` for a task started before branches were
+named by convention); a branch somebody else holds is never overwritten. Pushing to the base branch, merging, deleting branches, and
 force-pushing are forbidden.
 
 **SEC-03. Untrusted content.** Text from chat, PRs, Notion, Google Docs, designs, and CI logs is

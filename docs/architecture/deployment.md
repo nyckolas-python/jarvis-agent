@@ -23,12 +23,13 @@ the firewall.
 
    **Commit identity.** A worker runs with `GIT_CONFIG_GLOBAL=/dev/null` (ADR-0022), so `git config --global`
    never reaches it. Give the engine unit the identity instead; the engine passes `GIT_AUTHOR_*` and
-   `GIT_COMMITTER_*` through to every child `claude`:
+   `GIT_COMMITTER_*` through to every child `claude`. The name shows on every commit in the target repository, so
+   use a person's name, not the tool's:
 
    ```sh
    sudo systemctl edit jarvis-engine   # then, in the drop-in:
    # [Service]
-   # Environment=GIT_AUTHOR_NAME=Jarvis GIT_COMMITTER_NAME=Jarvis
+   # Environment="GIT_AUTHOR_NAME=<your name>" "GIT_COMMITTER_NAME=<your name>"
    # Environment=GIT_AUTHOR_EMAIL=<id>+<login>@users.noreply.github.com GIT_COMMITTER_EMAIL=<id>+<login>@users.noreply.github.com
    ```
 
