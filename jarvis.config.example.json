@@ -7,7 +7,8 @@
   "repos": {
     "allow": [],
     "allowOwnerRepos": false,
-    "allowSelf": false
+    "allowSelf": false,
+    "baseBranches": {}
   },
   "limits": {
     "maxConcurrentWorkers": 1,

@@ -30,6 +30,8 @@ export interface RunSpec {
   readonly taskId?: string;
   /** ADR-0018: a `ui_check` stands on a head the owner may not have written; its settings are not ours to load. */
   readonly taskKind?: TaskKind;
+  /** The base branch of the task's repo; pushes to it are denied like those to `repo.baseBranch`. */
+  readonly baseBranch?: string;
   /** ADR-0014: where Playwright MCP writes the UI check's screenshots; workers only. */
   readonly screenshotsDir?: string;
   readonly threadId: string;

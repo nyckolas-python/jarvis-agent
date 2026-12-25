@@ -218,6 +218,7 @@ function attachmentDenies(ctx: RunContext): string[] {
 export async function buildWorkerSettings(
   ctx: RunContext,
   taskKind?: RunSpec['taskKind'],
+  taskBase?: string,
 ): Promise<Json> {
   // ADR-0027: read tools of the listed claude.ai connectors, and a deny for the rest of them.
   const connectors = usesClaudeAiConnectors(ctx.claudeAiConnectors, taskKind)
@@ -241,6 +242,10 @@ export async function buildWorkerSettings(
       deny: unique([
         ...stringList(permissions['deny']),
         ...baseBranchDenies(remote, baseBranch),
+        // A clone made on demand calls its remote `origin`, whatever `repo.remote` is.
+        ...(taskBase === undefined
+          ? []
+          : [...baseBranchDenies(remote, taskBase), ...baseBranchDenies('origin', taskBase)]),
         ...BROWSER_DENIED_TOOLS.map(playwrightToolName),
         ...ownerPluginDenies(ctx),
         ...vendorPluginDenies(ctx),
@@ -347,7 +352,7 @@ export async function buildMcpConfig(spec: RunSpec, ctx: RunContext): Promise<Js
 export async function writeRunFiles(runDir: string, spec: RunSpec, ctx: RunContext): Promise<void> {
   const settings =
     spec.role === 'worker'
-      ? await buildWorkerSettings(ctx, spec.taskKind)
+      ? await buildWorkerSettings(ctx, spec.taskKind, spec.baseBranch)
       : buildDispatcherSettings(ctx);
   const [system, mcp] = await Promise.all([
     buildSystemPrompt(ctx, spec.role, spec.taskKind),

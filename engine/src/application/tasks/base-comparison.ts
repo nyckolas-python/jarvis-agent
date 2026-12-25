@@ -47,6 +47,8 @@ export async function redOnBase(
   deps: BaseComparisonDeps,
   input: {
     readonly taskId: string;
+    /** The task repo's base branch. */
+    readonly base: string;
     readonly reds: readonly string[];
     readonly timeoutMs: number;
     readonly signal: AbortSignal;
@@ -60,7 +62,7 @@ export async function redOnBase(
 }> {
   const { taskId, reds } = input;
   try {
-    const baseSha = await deps.branchPublisher.mergeBase(taskId);
+    const baseSha = await deps.branchPublisher.mergeBase(taskId, input.base);
     const journal = await transact(deps, (tx) => tx.journal.list(taskId));
     const known = cachedBase(journal, baseSha);
     const todo = reds.filter((c) => !known.has(c));

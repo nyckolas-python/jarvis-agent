@@ -8,7 +8,7 @@ import {
 } from '@jarvis/shared';
 import type { EnvironmentPlan } from '@jarvis/shared';
 import { memoryEntries, parseMemory } from '../../domain/index.js';
-import type { IsoTime, Message } from '../../domain/index.js';
+import type { IsoTime, Message, TargetRepo } from '../../domain/index.js';
 import type { AttachmentDto } from '@jarvis/shared';
 import type {
   ArtifactBlob,
@@ -39,11 +39,7 @@ import type { ProfileEdit, ProfileMutateOptions, ProfileStore } from '../ports/p
 import type { OwnerChannel } from '../ports/owner-channel.js';
 import type { RepoResolver } from '../ports/repo-resolver.js';
 import type { QueuedWorkerRun, RunCoordinator, WorkerRunReason } from '../ports/run-coordinator.js';
-import type {
-  Worktree,
-  WorktreeInspection,
-  WorktreeManager,
-} from '../ports/worktree-manager.js';
+import type { Worktree, WorktreeInspection, WorktreeManager } from '../ports/worktree-manager.js';
 import { InvalidInputError, NotFoundError } from '../errors.js';
 
 export class FakeClock implements Clock {
@@ -229,12 +225,17 @@ export class FakeRepoResolver implements RepoResolver {
     this.allowed.add(ownerSlashName.toLowerCase());
   }
 
-  async resolve(ownerSlashName: string): Promise<{ owner: string; name: string }> {
+  async resolve(ownerSlashName: string): Promise<TargetRepo> {
     if (!this.allowed.has(ownerSlashName.toLowerCase())) {
       throw new Error(`"${ownerSlashName}" is not allowed`);
     }
-    const [owner, name] = ownerSlashName.split('/');
-    return Promise.resolve({ owner: owner ?? '', name: name ?? '' });
+    const bitbucket = ownerSlashName.startsWith('bitbucket:');
+    const [owner, name] = ownerSlashName.replace(/^bitbucket:/, '').split('/');
+    return Promise.resolve({
+      owner: owner ?? '',
+      name: name ?? '',
+      ...(bitbucket ? { host: 'bitbucket' as const } : {}),
+    });
   }
 }
 
@@ -743,12 +744,17 @@ export class FakeBranchPublisher implements BranchPublisher {
   /** How many times `baseFile` was asked. */
   baseFileCalls = 0;
 
-  async baseFile(input: { path: string }): Promise<string | null> {
+  /** The base branch each `status`, `mergeBase` and `baseFile` call was given. */
+  readonly bases: (string | undefined)[] = [];
+
+  async baseFile(input: { path: string; base?: string }): Promise<string | null> {
+    this.bases.push(input.base);
     this.baseFileCalls += 1;
     return this.baseFiles.get(input.path) ?? null;
   }
 
-  async mergeBase(): Promise<string> {
+  async mergeBase(_taskId: string, base?: string): Promise<string> {
+    this.bases.push(base);
     return this.mergeBaseSha;
   }
 
@@ -772,7 +778,8 @@ export class FakeBranchPublisher implements BranchPublisher {
     return this.sha;
   }
 
-  async status(taskId: string): Promise<BranchStatus> {
+  async status(taskId: string, base?: string): Promise<BranchStatus> {
+    this.bases.push(base);
     this.statusCalls.push(taskId);
     return this.state;
   }

@@ -23,6 +23,8 @@ export const FORBIDDEN_PATHS = [
   'repos.allow',
   'repos.allowOwnerRepos',
   'repos.allowSelf',
+  // ADR-0036: which branch a repo's pull requests go into is the owner's, like `repo.baseBranch`.
+  'repos.baseBranches',
   'engine.port',
   'engine.claudeBinary',
   // What a check runs in, whether its browser is sandboxed and which diffs count as UI are the
@@ -34,6 +36,7 @@ export const FORBIDDEN_PATHS = [
   // ADR-0018: this list decides whose pull request may run its code here without asking the owner.
   // A trust boundary is not a setting to be talked into.
   'allowlist.githubReviewers',
+  'allowlist.bitbucketReviewers',
 ] as const;
 
 function forbiddenPathIn(patch: Record<string, unknown>): string | null {

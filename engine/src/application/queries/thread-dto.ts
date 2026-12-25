@@ -1,3 +1,4 @@
+import { repoSlug, type TargetRepo } from '../../domain/index.js';
 import type { ThreadDto } from '@jarvis/shared';
 import type { Task, Thread } from '../../domain/index.js';
 import { threadNeedsOwner } from './waiting.js';
@@ -29,11 +30,8 @@ export function toThreadDto(
   };
 }
 
-function repoOf(
-  task: Task | null,
-  defaultRepo: { readonly owner: string; readonly name: string } | null,
-): string | null {
+function repoOf(task: Task | null, defaultRepo: TargetRepo | null): string | null {
   if (task === null) return null;
   const repo = task.targetRepo ?? defaultRepo;
-  return repo === null ? null : `${repo.owner}/${repo.name}`;
+  return repo === null ? null : repoSlug(repo);
 }

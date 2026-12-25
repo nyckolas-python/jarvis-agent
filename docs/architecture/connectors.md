@@ -121,6 +121,7 @@ between machines for this. The account's own connectors are the exception, and t
 | Notion | internal integration token | `NOTION_TOKEN` | share only the root page (`connectors.notionRoot`) with the integration |
 | Google Docs | way 1: OAuth refresh token from env (see below) | `GOOGLE_DRIVE_MCP_REFRESH_TOKEN`, `GOOGLE_DRIVE_MCP_CLIENT_ID`, `GOOGLE_DRIVE_MCP_CLIENT_SECRET` | read-only scopes at authorisation; `connectors.googleFolder` points the worker at the folder |
 | GitHub | fine-grained PAT of the bot account | `GITHUB_TOKEN` | the allow-listed repositories (ADR-0012) |
+| Bitbucket Cloud (optional) | access token, or API token with its email | `BITBUCKET_TOKEN`, `BITBUCKET_EMAIL` | `bitbucket:<workspace>/<repo>` entries of `repos.allow`; repository and pull request write, pipelines read/write (ADR-0036) |
 | Claude Design | manual handoff in iteration 1 | — | — |
 
 ### Google Docs: `@piotr-agier/google-drive-mcp@2.13.0`

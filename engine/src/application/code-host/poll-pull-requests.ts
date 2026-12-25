@@ -1,3 +1,4 @@
+import { reviewersFor } from './reviewers-for.js';
 import { diffPullRequest, type PullRequestSnapshot, type Task } from '../../domain/index.js';
 import type { BodyOf } from '../conversation/message-bodies.js';
 import type { ThreadMessages } from '../conversation/thread-messages.js';
@@ -43,16 +44,9 @@ export class PollPullRequests {
     const { uow, notifiers } = this.deps;
     const watches = await uow.run((tx) => tx.watches.listActive());
     if (watches.length === 0) return;
-    let botLogin: string;
-    try {
-      botLogin = await this.deps.codeHost.botLogin();
-    } catch (error) {
-      notifiers.logger.error('watcher could not read the bot login', describe(error));
-      return;
-    }
     for (const watch of watches) {
       try {
-        await this.pollOne(watch, botLogin);
+        await this.pollOne(watch);
       } catch (error) {
         notifiers.logger.error('watcher failed for a PR', {
           taskId: watch.taskId,
@@ -63,7 +57,7 @@ export class PollPullRequests {
     }
   }
 
-  private async pollOne(watch: Watch, botLogin: string): Promise<void> {
+  private async pollOne(watch: Watch): Promise<void> {
     const { uow, codeHost } = this.deps;
     // Only a task waiting on its PR is judged. While the worker fixes (Fixing) the state stays as it
     // was, so what happened on the new head is still new when the task is back in PR Open. A task left
@@ -80,6 +74,8 @@ export class PollPullRequests {
     // ADR-0012: the PR lives in the task's target repo, which is not always the default one. Asking
     // the default repo for the same number would read a different PR, or none at all.
     const repo = task.targetRepo;
+    // Jarvis posts under a different account on each host (ADR-0036).
+    const botLogin = await codeHost.botLogin(repo ?? undefined);
     const snapshot = await codeHost.snapshot(watch.prNumber, repo ?? undefined);
     const { rerun, changes } = await this.apply(watch, snapshot, botLogin);
     // A quiet tick (the usual one) writes nothing: one line per PR that actually changed.
@@ -119,7 +115,10 @@ export class PollPullRequests {
         return NOTHING;
       }
 
-      const context = { botLogin, reviewers: config.current().allowlist.githubReviewers };
+      const context = {
+        botLogin,
+        reviewers: reviewersFor(config.current().allowlist, task.targetRepo),
+      };
       const diff = diffPullRequest(current.state, snapshot, context);
       const { summary, approvedBy } = buildSummary({
         previous: current.summary,

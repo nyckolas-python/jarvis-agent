@@ -190,7 +190,12 @@ export class GitHubCodeHost implements CodeHost, ConnectionChecker {
     }
   }
 
-  async editComment(commentId: number, body: string, target?: RepoTarget): Promise<CommentResult> {
+  async editComment(
+    _prNumber: number,
+    commentId: number,
+    body: string,
+    target?: RepoTarget,
+  ): Promise<CommentResult> {
     const where = this.where(target);
     try {
       const { data } = await this.octokit.issues.updateComment({

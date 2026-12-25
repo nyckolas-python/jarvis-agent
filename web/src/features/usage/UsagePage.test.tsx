@@ -29,7 +29,11 @@ const config = (todayTokens: number): ConfigDto => ({
   loadedAt: AT,
   config: JarvisConfigSchema.parse({
     repo: { path: '/work/repo' },
-    allowlist: { githubReviewers: ['alice'], autoAllowedCommands: ['pnpm test'] },
+    allowlist: {
+      githubReviewers: ['alice'],
+      bitbucketReviewers: [],
+      autoAllowedCommands: ['pnpm test'],
+    },
   }),
   usage: {
     ...usage({ todayTokens, budgetTokens: 20_000_000 }),

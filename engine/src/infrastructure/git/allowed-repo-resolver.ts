@@ -23,20 +23,32 @@ export interface GitHubAccountLookup {
 }
 
 const OWNER_SLASH_NAME = /^([^/\s]+)\/([^/\s]+)$/;
+const BITBUCKET_PREFIX = 'bitbucket:';
+const BITBUCKET_SLUG = /^(?!\.{1,2}$)[\w.-]+$/;
 
 function parseOwnerSlashName(value: string): RepoRef {
-  const match = OWNER_SLASH_NAME.exec(value.trim());
-  if (!match) {
+  const trimmed = value.trim();
+  const bitbucket = trimmed.startsWith(BITBUCKET_PREFIX);
+  const match = OWNER_SLASH_NAME.exec(bitbucket ? trimmed.slice(BITBUCKET_PREFIX.length) : trimmed);
+  // A Bitbucket slug becomes a path and a URL segment, so it is held to Bitbucket's own alphabet.
+  if (
+    !match ||
+    (bitbucket && !(BITBUCKET_SLUG.test(match[1]!) && BITBUCKET_SLUG.test(match[2]!)))
+  ) {
     throw new RepoNotAllowedError(`Invalid repo "${value}": expected "owner/name"`);
   }
   const [, owner, repo] = match;
-  return { owner: owner!, repo: repo! };
+  return bitbucket
+    ? { owner: owner!, repo: repo!, host: 'bitbucket' }
+    : { owner: owner!, repo: repo! };
 }
 
 /** Whether two repos are the same, ignoring letter case as GitHub does. */
 export function sameRepo(a: RepoRef, b: RepoRef): boolean {
   return (
-    a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase()
+    a.host === b.host &&
+    a.owner.toLowerCase() === b.owner.toLowerCase() &&
+    a.repo.toLowerCase() === b.repo.toLowerCase()
   );
 }
 
@@ -74,7 +86,8 @@ export class AllowedRepoResolver {
       return ref;
     }
 
-    if (this.config.allowOwnerRepos) {
+    // The owner-account rule asks GitHub who Jarvis is; Bitbucket repos are allow-listed only.
+    if (this.config.allowOwnerRepos && ref.host === undefined) {
       const login = await this.account.botLogin();
       if (login.toLowerCase() === ref.owner.toLowerCase()) return ref;
     }

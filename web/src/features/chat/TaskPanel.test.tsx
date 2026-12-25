@@ -97,6 +97,15 @@ describe('TaskPanel', () => {
     expect(panel.getByText('CI fixes').nextElementSibling).toHaveTextContent('1/2');
   });
 
+  it('links a Bitbucket repository to bitbucket.org', async () => {
+    await open(detail({ repo: 'bitbucket:acme/widgets' }));
+
+    expect(await screen.findByRole('link', { name: 'bitbucket:acme/widgets' })).toHaveAttribute(
+      'href',
+      'https://bitbucket.org/acme/widgets',
+    );
+  });
+
   it('links the PR when there is one', async () => {
     await open(detail({ prNumber: 34, prUrl: 'https://x.test/pr/34' }));
     expect(await within(slot()).findByRole('link', { name: 'PR #34 ↗' })).toHaveAttribute(

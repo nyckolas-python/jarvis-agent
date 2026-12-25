@@ -7,6 +7,8 @@ import type { PullRequestSnapshot } from '../../domain/index.js';
 export interface RepoTarget {
   readonly owner: string;
   readonly name: string;
+  /** ADR-0036: absent means GitHub. */
+  readonly host?: 'bitbucket';
 }
 
 /** One image the agent wants inline in a PR body (ADR-0014). */
@@ -79,7 +81,7 @@ export interface CodeHost {
    */
   snapshot(prNumber: number, repo?: RepoTarget): Promise<PullRequestSnapshot>;
   /** The login Jarvis posts as; its own comments never trigger work (CI-06). */
-  botLogin(): Promise<string>;
+  botLogin(repo?: RepoTarget): Promise<string>;
   /** Ask the host to run the failed checks of `headSha` again (flaky CI, CI-04). */
   rerunFailedChecks(prNumber: number, headSha: string, repo?: RepoTarget): Promise<void>;
   /** Uploads an image and returns the URL to embed in a PR body (ADR-0014). */
@@ -100,7 +102,12 @@ export interface CodeHost {
    * ADR-0018: replace the text of a comment Jarvis posted earlier, behind the same card. The
    * caller checks that the comment belongs to the task before asking; this only does the write.
    */
-  editComment(commentId: number, body: string, repo?: RepoTarget): Promise<CommentResult>;
+  editComment(
+    prNumber: number,
+    commentId: number,
+    body: string,
+    repo?: RepoTarget,
+  ): Promise<CommentResult>;
   /**
    * ADR-0022: opens a **draft** pull request from `head` into `base`. When an open PR for the head
    * exists it is returned instead (`created: false`), never a second one. A refusal is a value.

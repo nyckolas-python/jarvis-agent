@@ -38,6 +38,9 @@ const loopbackUrl = loopbackUrlOf('the local Alloy receiver');
 export const ClaudeAiConnectorSchema = z.enum(['notion', 'slack', 'google_docs', 'google_drive']);
 export type ClaudeAiConnector = z.infer<typeof ClaudeAiConnectorSchema>;
 
+/** The names `git check-ref-format --branch` accepts; the value ends up in git argument lists. */
+const BAD_BRANCH = /^[-/]|[/.]$|\/\/|\.\.|@\{|^@$|(^|\/)\.|\.lock(\/|$)|[\s~^:?*[\\\p{Cc}]/u;
+
 export const JarvisConfigSchema = z.strictObject({
   repo: z.strictObject({
     path: z.string().min(1),
@@ -53,6 +56,26 @@ export const JarvisConfigSchema = z.strictObject({
       allowOwnerRepos: z.boolean().default(false),
       /** ADR-0012: Jarvis's own repository may be a task target; the owner's PR review is the gate. */
       allowSelf: z.boolean().default(false),
+      /** A repo's own base branch, keyed by its `allow` entry; the others use `repo.baseBranch`. */
+      baseBranches: z.record(z.string(), z.string().min(1)).default({}),
+    })
+    .superRefine((repos, ctx) => {
+      const allowed = new Set(repos.allow.map((entry) => entry.toLowerCase()));
+      const seen = new Set<string>();
+      for (const [slug, branch] of Object.entries(repos.baseBranches)) {
+        const key = slug.toLowerCase();
+        const problem = !allowed.has(key)
+          ? `"${slug}" is not in repos.allow`
+          : seen.has(key)
+            ? `"${slug}" is listed twice`
+            : BAD_BRANCH.test(branch)
+              ? `"${branch}" (for "${slug}") is not a valid branch name`
+              : null;
+        seen.add(key);
+        if (problem !== null) {
+          ctx.addIssue({ code: 'custom', message: problem, path: ['baseBranches', slug] });
+        }
+      }
     })
     .prefault({}),
   limits: z
@@ -105,6 +128,8 @@ export const JarvisConfigSchema = z.strictObject({
   allowlist: z
     .strictObject({
       githubReviewers: z.array(z.string().min(1)).default([]),
+      /** Bitbucket account uuids, `{...}` included: display names are not unique. */
+      bitbucketReviewers: z.array(z.string().min(1)).default([]),
       autoAllowedCommands: z.array(z.string().min(1)).default([]),
     })
     .prefault({}),
@@ -233,6 +258,19 @@ export function dropRetiredConfigKeys(raw: unknown): string[] {
 }
 
 export type JarvisConfig = z.output<typeof JarvisConfigSchema>;
+
+/**
+ * The base branch of a task's repo. `slug` is its `repos.allow` form (`owner/name`,
+ * `bitbucket:ws/repo`); null is the default repo (`repo.path`), which keeps `repo.baseBranch`.
+ */
+export function baseBranchOf(
+  config: Pick<JarvisConfig, 'repo' | 'repos'>,
+  slug: string | null,
+): string {
+  const wanted = slug?.toLowerCase();
+  const own = Object.entries(config.repos.baseBranches).find(([k]) => k.toLowerCase() === wanted);
+  return own?.[1] ?? config.repo.baseBranch;
+}
 export type JarvisConfigInput = z.input<typeof JarvisConfigSchema>;
 
 /** One `path: message` line per issue (LIM-02). */

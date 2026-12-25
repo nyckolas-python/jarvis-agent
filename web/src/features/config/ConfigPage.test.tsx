@@ -15,7 +15,11 @@ const valid = (patch: { warning?: string | null } = {}): ConfigDto => ({
   loadedAt: AT,
   config: JarvisConfigSchema.parse({
     repo: { path: '/work/repo' },
-    allowlist: { githubReviewers: ['alice'], autoAllowedCommands: ['pnpm test'] },
+    allowlist: {
+      githubReviewers: ['alice'],
+      bitbucketReviewers: [],
+      autoAllowedCommands: ['pnpm test'],
+    },
   }),
   usage: {
     ...usage({ todayTokens: 17_000_000 }),

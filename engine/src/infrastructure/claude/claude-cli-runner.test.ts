@@ -93,7 +93,7 @@ describe('ClaudeCliRunner (against the fake binary)', () => {
         runDir: join(home, 'runs', spec.runId),
         config: {
           repo: { path: home, remote: 'origin', baseBranch: 'main' },
-          allowlist: { githubReviewers: [], autoAllowedCommands: [] },
+          allowlist: { githubReviewers: [], bitbucketReviewers: [], autoAllowedCommands: [] },
           telemetry: {
             enabled: false,
             otlpEndpoint: 'http://127.0.0.1:4318',

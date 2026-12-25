@@ -73,6 +73,7 @@ export const tasks = pgTable(
     /** ADR-0012: the repo this task's worktree is created in, besides the configured default. */
     targetRepoOwner: text('target_repo_owner'),
     targetRepoName: text('target_repo_name'),
+    targetRepoHost: text('target_repo_host'),
     /** The owner put the task on hold: no worker run starts until it is resumed. */
     held: boolean('held').notNull().default(false),
     /** A `claude --model` alias the owner chose; null means `models.worker`. */

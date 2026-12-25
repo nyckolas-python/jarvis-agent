@@ -20,7 +20,8 @@ export type PushResult =
 export interface BranchPublisher {
   /** HEAD of the task's worktree. */
   headSha(taskId: string): Promise<string>;
-  status(taskId: string): Promise<BranchStatus>;
+  /** `base` is the task repo's base branch; the configured `repo.baseBranch` when left out. */
+  status(taskId: string, base?: string): Promise<BranchStatus>;
   /**
    * Pushes exactly `sha` to `refs/heads/jarvis/<taskId>` of `repo`, fast-forward only. Never
    * throws for a refusal or a network error; the `detail` is redacted.
@@ -38,9 +39,10 @@ export interface BranchPublisher {
     readonly taskId: string;
     readonly repo: RepoTarget;
     readonly path: string;
+    readonly base?: string;
   }): Promise<string | null>;
   /** `git merge-base HEAD <base>` in the worktree: read-only, no network. */
-  mergeBase(taskId: string): Promise<string>;
+  mergeBase(taskId: string, base?: string): Promise<string>;
   /**
    * Checks `sha` out into a fresh directory the engine creates (never the task's worktree, so no
    * file the worker left there can reach it), calls `run` with that directory, and removes it again,
