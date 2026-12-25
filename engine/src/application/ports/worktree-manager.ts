@@ -62,7 +62,7 @@ export interface WorktreeManager {
   ): Promise<Worktree>;
   /**
    * docs/specs/research-tasks.md: where a `research` worker stands. With a repo, a detached worktree
-   * on the repo's base branch — no branch is created, so and nothing
+   * on the repo's base branch — no branch is created, so nothing
    * the worker could commit has a name to be pushed under. Without one, an empty directory that is
    * no repository at all. `branch` is the base branch name, or `''` without a repo. Idempotent.
    */

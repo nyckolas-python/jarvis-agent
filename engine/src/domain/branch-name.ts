@@ -32,10 +32,11 @@ export function branchName(input: {
   return { ok: true, branch: `${input.type ?? 'feat'}/${name}` };
 }
 
-/** May the engine push this task to `branch`? Its own naming, or the older `jarvis/<taskId>`. */
+/** May the engine push this task to `branch`? Its own naming, or the older `jarvis/<taskId>[-n]`. */
 export function isPublishableBranch(branch: string, taskId: string, baseBranch: string): boolean {
   if (branch === baseBranch) return false;
-  return branch === `jarvis/${taskId}` || CONVENTIONAL.test(branch);
+  // The suffix is what a taken legacy name is renamed to.
+  return new RegExp(`^jarvis/${taskId}(-\\d+)?$`).test(branch) || CONVENTIONAL.test(branch);
 }
 
 function mentions(text: string, key: string): boolean {

@@ -741,6 +741,21 @@ describe('OpenPr — red on main too', () => {
     expect(body).toContain('boom');
   });
 
+  it('names the repository’s real base branch in the PR body and the journal', async () => {
+    const { app, task, worker } = await setup();
+    const current = app.config.current();
+    app.config.set({ ...current, repo: { ...current.repo, baseBranch: 'release/next' } });
+    redBoth(app, 'pnpm test');
+
+    await app.openPr.execute(worker, TEXT);
+
+    expect(app.codeHost.pullRequests[0]?.input.body).toContain('## Fails on release/next too');
+    for (const type of ['check_preexisting', 'check_base_result']) {
+      expect(ofType(app, type)[0]?.data, type).toMatchObject({ base: 'release/next' });
+    }
+    expect(app.task(task.id).stage).toBe('PR Open');
+  });
+
   it('counts a retry when the command is green on main', async () => {
     const { app, task, worker } = await setup();
     app.checkRunner.script('pnpm test', { exitCode: 1 });
@@ -1547,6 +1562,19 @@ describe('OpenPr — pushed commits are counted per day', () => {
 });
 
 describe('OpenPr — a branch name taken on the remote', () => {
+  it('pushes a fix round to the same branch, no longer create-only', async () => {
+    const { app, task, worker } = await setup('Implementing');
+    await app.openPr.execute(worker, TEXT);
+    app.branchPublisher.sha = 'f'.repeat(40);
+
+    expect(await app.openPr.execute(worker, {})).toMatchObject({ ok: true });
+
+    expect(app.branchPublisher.pushes.map((p) => [p.branch, p.createOnly])).toEqual([
+      [`jarvis/${task.id}`, true],
+      [`jarvis/${task.id}`, false],
+    ]);
+  });
+
   it('renames the task branch before the first push and opens the PR from the new name', async () => {
     const { app, task, worker } = await setup('Implementing');
     app.branchPublisher.pushQueue.push({ ok: false, reason: 'taken', detail: 'stale info' });

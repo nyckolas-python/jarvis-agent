@@ -107,6 +107,7 @@ export async function redOnBase(
               command: r.command,
               baseSha,
               red: isRedResult(r),
+              ...(input.base === undefined ? {} : { base: input.base }),
             });
           }
         });

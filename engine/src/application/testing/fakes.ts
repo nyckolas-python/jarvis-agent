@@ -1,3 +1,4 @@
+import { isPublishableBranch } from '../../domain/index.js';
 import {
   ArtifactNameSchema,
   JarvisConfigSchema,
@@ -808,6 +809,9 @@ export class FakeBranchPublisher implements BranchPublisher {
     createOnly: boolean;
     base?: string;
   }): Promise<PushResult> {
+    if (!isPublishableBranch(input.branch, input.taskId, input.base ?? 'main')) {
+      throw new Error(`Not a task branch: ${input.branch}`);
+    }
     this.pushes.push(input);
     return this.pushQueue.shift() ?? this.pushResult;
   }

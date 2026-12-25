@@ -143,7 +143,7 @@ export const toolInputSchemas = {
     reason: z.string().min(10).max(1000),
   }),
   /**
-   * ADR-0022: the engine runs the approved checks in the worktree, pushes `jarvis/<task-id>` and
+   * ADR-0022: the engine runs the approved checks in the worktree, pushes the task's branch and
    * opens the draft PR. `title` and `body` are required on the first call and ignored once the
    * task has a PR — that rule belongs to the use case, not the schema.
    */

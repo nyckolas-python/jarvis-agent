@@ -671,11 +671,12 @@ export class OpenPr {
       await deps.writer.note(tx, task.id, 'checks_fixed', 'system', {
         commands: fresh,
         source: 'base_refresh',
+        base: baseOf(deps.config.current(), task),
         cardId: null,
         previous: frozen,
       });
       const body: BodyOf<'system'> = {
-        text: `Checks narrowed from main's AGENTS.md: ${frozen.join(', ')} → ${fresh.join(', ')}.`,
+        text: `Checks narrowed from ${baseOf(deps.config.current(), task)}'s AGENTS.md: ${frozen.join(', ')} → ${fresh.join(', ')}.`,
       };
       await deps.messages.post(tx, outbox, {
         threadId: task.threadId,
@@ -801,6 +802,7 @@ export class OpenPr {
           command,
           baseSha,
           headSha,
+          base: baseOf(deps.config.current(), fresh),
         });
       }
       const complete = results.length === commands.length;

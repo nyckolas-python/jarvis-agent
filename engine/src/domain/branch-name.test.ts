@@ -32,7 +32,7 @@ describe('branchName', () => {
 });
 
 describe('isPublishableBranch', () => {
-  it.each(['feat/a', 'fix/ABC-123-a-2', 'jarvis/T-7'])('allows %s', (branch) => {
+  it.each(['feat/a', 'fix/ABC-123-a-2', 'jarvis/T-7', 'jarvis/T-7-2'])('allows %s', (branch) => {
     expect(isPublishableBranch(branch, 'T-7', 'main')).toBe(true);
   });
 

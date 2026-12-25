@@ -106,12 +106,12 @@ export function describeJournalEvent(event: TaskEvent): JournalText {
       };
     case 'check_preexisting':
       return {
-        text: `\`${str(data, 'command')}\` fails on main too (${shortSha(str(data, 'baseSha'))}); not counted against the task`,
+        text: `\`${str(data, 'command')}\` fails on ${str(data, 'base') || 'main'} too (${shortSha(str(data, 'baseSha'))}); not counted against the task`,
         group: 'ci',
       };
     case 'check_base_result':
       return {
-        text: `\`${str(data, 'command')}\` ${data['red'] === true ? 'is red' : 'is green'} on main (${shortSha(str(data, 'baseSha'))})`,
+        text: `\`${str(data, 'command')}\` ${data['red'] === true ? 'is red' : 'is green'} on ${str(data, 'base') || 'main'} (${shortSha(str(data, 'baseSha'))})`,
         group: 'ci',
       };
     case 'checks_declared':
@@ -121,7 +121,7 @@ export function describeJournalEvent(event: TaskEvent): JournalText {
       };
     case 'checks_fixed':
       if (data['source'] === 'base_refresh') {
-        return { text: `Checks updated from main: ${commandList(data)}`, group: 'ci' };
+        return { text: `Checks updated from ${str(data, 'base') || 'main'}: ${commandList(data)}`, group: 'ci' };
       }
       return {
         text: `Checks fixed by the owner's approval: ${commandList(data)}${
