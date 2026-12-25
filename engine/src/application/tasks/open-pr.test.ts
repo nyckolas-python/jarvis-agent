@@ -62,7 +62,14 @@ describe('OpenPr — the green path', () => {
       timeoutMs: 15 * 60_000,
     });
     expect(app.branchPublisher.pushes).toEqual([
-      { taskId: task.id, repo: { owner: 'acme', name: 'app' }, sha: SHA },
+      {
+        taskId: task.id,
+        repo: { owner: 'acme', name: 'app' },
+        sha: SHA,
+        branch: `jarvis/${task.id}`,
+        createOnly: true,
+        base: 'main',
+      },
     ]);
     const [created] = app.codeHost.pullRequests;
     expect(created?.input).toMatchObject({
@@ -71,7 +78,8 @@ describe('OpenPr — the green path', () => {
       title: TEXT.title,
     });
     expect(created?.input.body).toContain(TEXT.body);
-    expect(created?.input.body).toContain('## Checks (run by Jarvis)');
+    expect(created?.input.body).toContain('## Checks');
+    expect(created?.input.body).not.toContain('Jarvis');
     expect(created?.input.body).toMatch(/- ✓ `pnpm test` — .* \(a1b2c3d\)/);
     expect(app.task(task.id)).toMatchObject({
       stage: 'PR Open',
@@ -1535,5 +1543,22 @@ describe('OpenPr — pushed commits are counted per day', () => {
 
     app.branchPublisher.pushResult = { ok: true };
     expect(await app.openPr.execute(worker, TEXT)).toMatchObject({ ok: true });
+  });
+});
+
+describe('OpenPr — a branch name taken on the remote', () => {
+  it('renames the task branch before the first push and opens the PR from the new name', async () => {
+    const { app, task, worker } = await setup('Implementing');
+    app.branchPublisher.pushQueue.push({ ok: false, reason: 'taken', detail: 'stale info' });
+
+    expect(await app.openPr.execute(worker, TEXT)).toMatchObject({ ok: true });
+
+    const renamed = `jarvis/${task.id}-2`;
+    expect(app.branchPublisher.pushes.map((p) => [p.branch, p.createOnly])).toEqual([
+      [`jarvis/${task.id}`, true],
+      [renamed, true],
+    ]);
+    expect(app.task(task.id).branch).toBe(renamed);
+    expect(app.codeHost.pullRequests[0]?.input.head).toBe(renamed);
   });
 });

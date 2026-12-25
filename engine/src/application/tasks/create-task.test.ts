@@ -11,15 +11,15 @@ describe('CreateTask', () => {
 
     const created = await app.createTask.execute(app.identity.dispatcher(thread.id), input);
 
-    expect(created).toEqual({ taskId: 'T-1', branch: 'jarvis/T-1' });
+    expect(created).toEqual({ taskId: 'T-1', branch: 'feat/task-1' });
     expect(app.task('T-1')).toMatchObject({
       stage: 'Intake',
       threadId: thread.id,
       title: input.title,
-      branch: 'jarvis/T-1',
+      branch: 'feat/task-1',
     });
     expect(app.worktrees.created).toEqual([
-      { branch: 'jarvis/T-1', path: '/jarvis/worktrees/T-1' },
+      { branch: 'feat/task-1', path: '/jarvis/worktrees/T-1' },
     ]);
     expect(app.db.tables.journal).toEqual([
       expect.objectContaining({
@@ -28,7 +28,7 @@ describe('CreateTask', () => {
         data: {
           title: input.title,
           description: input.description,
-          branch: 'jarvis/T-1',
+          branch: 'feat/task-1',
           kind: 'build',
         },
       }),
@@ -433,7 +433,7 @@ describe('CreateTask: ui_check tasks (ADR-0018)', () => {
 
     await app.createTask.execute(app.identity.dispatcher(thread.id), input);
 
-    expect(app.task('T-1')).toMatchObject({ kind: 'build', pr: null, branch: 'jarvis/T-1' });
+    expect(app.task('T-1')).toMatchObject({ kind: 'build', pr: null, branch: 'feat/task-1' });
   });
 
   it('pins the configured worker model on the task, and the model the owner named over it', async () => {
@@ -466,5 +466,35 @@ describe('CreateTask: ui_check tasks (ADR-0018)', () => {
     const created = await app.createTask.execute(app.identity.dispatcher(thread.id), input);
 
     expect(app.task(created.taskId).model).toBeNull();
+  });
+});
+
+describe('CreateTask: branch names', () => {
+  const ticket = { title: 'Login timeout', description: 'Ticket ABC-123: the login times out.' };
+
+  it('names the branch from type, key and slug', async () => {
+    const app = buildTestApp();
+    const thread = await app.seed.thread();
+
+    const created = await app.createTask.execute(app.identity.dispatcher(thread.id), {
+      ...ticket,
+      type: 'fix',
+      key: 'abc-123',
+      slug: 'login-timeout',
+    });
+
+    expect(created.branch).toBe('fix/ABC-123-login-timeout');
+    expect(app.task(created.taskId).branch).toBe(created.branch);
+  });
+
+  it('refuses a key the task does not mention and creates nothing', async () => {
+    const app = buildTestApp();
+    const thread = await app.seed.thread();
+
+    await expect(
+      app.createTask.execute(app.identity.dispatcher(thread.id), { ...ticket, key: 'XYZ-9' }),
+    ).rejects.toThrow(InvalidInputError);
+    expect(app.worktrees.created).toEqual([]);
+    expect(app.db.tables.journal).toEqual([]);
   });
 });

@@ -496,3 +496,51 @@ describe('GitWorktreeManager', () => {
     });
   });
 });
+
+describe('GitWorktreeManager: task branch names', () => {
+  let root: string;
+  let repo: string;
+  let bare: string;
+  let worktreesDir: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'jarvis-git-'));
+    repo = join(root, 'repo');
+    bare = join(root, 'origin.git');
+    worktreesDir = join(root, 'worktrees');
+    execFileSync('git', ['init', '-b', 'main', repo]);
+    git(repo, 'config', 'user.email', 't@example.com');
+    git(repo, 'config', 'user.name', 'Test');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    writeFileSync(join(repo, 'a.txt'), 'a');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-m', 'init');
+    execFileSync('git', ['clone', '--quiet', '--bare', repo, bare]);
+    git(repo, 'remote', 'add', 'origin', bare);
+  });
+
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  const manager = () =>
+    new GitWorktreeManager({ repoPath: repo, remote: 'origin', baseBranch: 'main', worktreesDir });
+
+  it('suffixes a name taken locally or on the remote, and restores by the stored name', async () => {
+    git(repo, 'branch', 'feat/login');
+    git(repo, 'push', '--quiet', bare, 'main:refs/heads/feat/login-2');
+
+    const wt = await manager().create('T-1', null, { name: 'feat/login', fresh: true });
+    expect(wt.branch).toBe('feat/login-3');
+
+    await manager().remove('T-1');
+    const again = await manager().create('T-1', null, { name: wt.branch });
+    expect(git(again.path, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('feat/login-3');
+  });
+
+  it('renames a task branch to the next free name', async () => {
+    const wt = await manager().create('T-1', null, { name: 'fix/x', fresh: true });
+    git(repo, 'branch', 'fix/x-2');
+
+    expect(await manager().renameBranch('T-1', 'fix/x')).toBe('fix/x-3');
+    expect(git(wt.path, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('fix/x-3');
+  });
+});

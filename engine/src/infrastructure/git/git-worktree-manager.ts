@@ -4,6 +4,7 @@ import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { NonRetryableStartError } from '../../application/errors.js';
 import type {
+  BranchRequest,
   Worktree,
   WorktreeInspection,
   WorktreeManager,
@@ -45,18 +46,22 @@ const TASK_ID = /^T-\d+$/;
 const CHECK_DIR = '.jarvis';
 
 /**
- * DSP-01: one branch `jarvis/<taskId>` and one worktree per task. Removes only local worktrees and
+ * DSP-01: one branch and one worktree per task. Removes only local worktrees and
  * the local branches its own failed calls made; never deletes anything on the remote (SEC-02, DSP-06).
  */
 export class GitWorktreeManager implements WorktreeManager {
   constructor(private readonly options: GitWorktreeManagerOptions) {}
 
-  async create(taskId: string, targetRepo?: TargetRepo | null): Promise<Worktree> {
+  async create(
+    taskId: string,
+    targetRepo?: TargetRepo | null,
+    request: BranchRequest = { name: `jarvis/${taskId}` },
+  ): Promise<Worktree> {
     if (!TASK_ID.test(taskId)) {
       throw new Error(`Invalid task id: ${JSON.stringify(taskId)}`);
     }
     const { worktreesDir } = this.options;
-    const branch = `jarvis/${taskId}`;
+    let branch = request.name;
     const path = join(worktreesDir, taskId);
 
     if (existsSync(path)) {
@@ -70,12 +75,19 @@ export class GitWorktreeManager implements WorktreeManager {
     await mkdir(worktreesDir, { recursive: true });
     const source = await this.resolveSourceRepo(targetRepo ?? null);
 
-    if (await this.branchExists(branch, source)) {
+    if (request.fresh !== true && (await this.branchExists(branch, source))) {
       await runGit(['worktree', 'add', path, branch], { cwd: source.repoPath });
       return { branch, path, created: { worktree: true, branch: false } };
     }
 
     const base = await this.resolveBase(source);
+    if (request.fresh === true) {
+      const taken = [
+        ...(await this.localBranches(source.repoPath)),
+        ...(await this.remoteBranches(source)),
+      ];
+      branch = freeName(request.name, [...taken, source.baseBranch]);
+    }
     await runGit(['worktree', 'add', '-b', branch, path, base], { cwd: source.repoPath });
     return { branch, path, created: { worktree: true, branch: true } };
   }
@@ -200,6 +212,37 @@ export class GitWorktreeManager implements WorktreeManager {
     await this.undo(path, '', { worktree: true, branch: false }, await this.mainRepoOf(path));
   }
 
+  async renameBranch(taskId: string, from: string): Promise<string> {
+    const repoPath = await this.mainRepoOf(this.pathOf(taskId));
+    if (repoPath === null) throw new Error(`Task ${taskId} has no git worktree`);
+    // `from` counts as taken: the result is always another name.
+    const to = freeName(from, [...(await this.localBranches(repoPath)), from]);
+    // The worker can write this repository: its hooks must not run for the engine.
+    await runGit(['-c', 'core.hooksPath=/dev/null', 'branch', '-m', from, to], { cwd: repoPath });
+    return to;
+  }
+
+  private async localBranches(repoPath: string): Promise<string[]> {
+    const out = await runGit(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads'], {
+      cwd: repoPath,
+    });
+    return out.split('\n').filter((name) => name !== '');
+  }
+
+  /** Empty when the remote cannot be asked: the first push refuses a taken name anyway. */
+  private async remoteBranches(source: SourceRepo): Promise<string[]> {
+    try {
+      const out = await runGit(['ls-remote', '--heads', source.remote], { cwd: source.repoPath });
+      return out
+        .split('\n')
+        .map((line) => line.split('\trefs/heads/')[1] ?? '')
+        .filter((name) => name !== '');
+    } catch (error) {
+      if (!(error instanceof GitError)) throw error;
+      return [];
+    }
+  }
+
   private pathOf(taskId: string): string {
     if (!TASK_ID.test(taskId)) throw new Error(`Invalid task id: ${JSON.stringify(taskId)}`);
     return join(this.options.worktreesDir, taskId);
@@ -303,7 +346,11 @@ export class GitWorktreeManager implements WorktreeManager {
         `check that ${targetRepo.host === 'bitbucket' ? 'BITBUCKET_TOKEN' : 'GITHUB_TOKEN'} can read the repository and that it exists`,
       );
     }
-    return { repoPath: clonedPath, remote: 'origin', baseBranch: this.baseBranchOfTarget(targetRepo) };
+    return {
+      repoPath: clonedPath,
+      remote: 'origin',
+      baseBranch: this.baseBranchOfTarget(targetRepo),
+    };
   }
 
   private baseBranchOfTarget(target: TargetRepo): string {
@@ -336,4 +383,12 @@ export class GitWorktreeManager implements WorktreeManager {
       return baseBranch;
     }
   }
+}
+
+/** `wanted`, else `wanted-2`, `wanted-3`, …; a branch below a name (`name/x`) takes it too. */
+function freeName(wanted: string, taken: readonly string[]): string {
+  const isTaken = (name: string) => taken.some((t) => t === name || t.startsWith(`${name}/`));
+  let name = wanted;
+  for (let n = 2; isTaken(name); n += 1) name = `${wanted}-${n}`;
+  return name;
 }

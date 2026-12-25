@@ -1,5 +1,11 @@
 import { TaskModelSchema, type TaskKind, type TaskModel } from '@jarvis/shared';
-import { createTask, repoSlug, type TargetRepo } from '../../domain/index.js';
+import {
+  branchName,
+  createTask,
+  repoSlug,
+  type BranchType,
+  type TargetRepo,
+} from '../../domain/index.js';
 import { transact } from '../transaction.js';
 import { ForbiddenError, InvalidInputError, NotFoundError } from '../errors.js';
 import type { CodeHost } from '../ports/code-host.js';
@@ -26,6 +32,10 @@ export interface CreateTaskInput {
    * `research` investigates read-only and reports; its `repo` is optional (docs/specs/research-tasks.md).
    */
   readonly kind?: TaskKind;
+  /** The parts of a `build` task's branch name; see `branchName`. */
+  readonly type?: BranchType;
+  readonly slug?: string;
+  readonly key?: string;
   /** ADR-0018: the pull request a `ui_check` task is about; required for it, refused otherwise. */
   readonly pr?: string;
   /** The model the owner asked the task to run on; the configured `models.worker` otherwise. */
@@ -121,7 +131,10 @@ export class CreateTask {
         kind === 'research'
           ? await this.deps.worktrees.createForResearch(id, targetRepo)
           : pr === null
-            ? await this.deps.worktrees.create(id, targetRepo)
+            ? await this.deps.worktrees.create(id, targetRepo, {
+                name: this.branchFor(id, input),
+                fresh: true,
+              })
             : await this.checkoutPullRequest(id, targetRepo, pr.number);
       onWorktree(worktree);
       const task = createTask({
@@ -146,6 +159,18 @@ export class CreateTask {
       outbox.requestWorkerRun(id, 'start');
       return { taskId: id, branch: worktree.branch };
     });
+  }
+
+  private branchFor(taskId: string, input: CreateTaskInput): string {
+    const named = branchName({
+      taskId,
+      text: `${input.title}\n${input.description}`,
+      ...(input.type === undefined ? {} : { type: input.type }),
+      ...(input.slug === undefined ? {} : { slug: input.slug }),
+      ...(input.key === undefined ? {} : { key: input.key }),
+    });
+    if (!named.ok) throw new InvalidInputError(named.reason);
+    return named.branch;
   }
 
   /**

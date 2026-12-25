@@ -58,6 +58,12 @@ export const toolInputSchemas = {
      * read-only and reports; its `repo` is optional and it takes no `pr`.
      */
     kind: TaskKindSchema.optional(),
+    /** `build` only: names the branch `<type>/<KEY>-<slug>`; `fix` for a bug, else `feat`. */
+    type: z.enum(['feat', 'fix']).optional(),
+    /** A few English words for the branch name. */
+    slug: z.string().max(200).optional(),
+    /** The ticket key, only when the title or description carries one. */
+    key: z.string().max(40).optional(),
     /** The model the task's worker runs on, when the owner names one; else `models.worker`. */
     model: TaskModelSchema.optional(),
     /**

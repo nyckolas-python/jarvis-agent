@@ -71,7 +71,15 @@ describe('GitBranchPublisher.push against a bare repository', () => {
   it('pushes the commit to jarvis/<task-id>', async () => {
     const head = fx.commit('b.txt');
 
-    expect(await publisher(fileRemote).push({ taskId: 'T-1', repo: REPO, sha: head })).toEqual({
+    expect(
+      await publisher(fileRemote).push({
+        taskId: 'T-1',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        repo: REPO,
+        sha: head,
+      }),
+    ).toEqual({
       ok: true,
     });
     expect(sha(fx.bare, 'refs/heads/jarvis/T-1')).toBe(head);
@@ -81,7 +89,15 @@ describe('GitBranchPublisher.push against a bare repository', () => {
     const ran = fx.commit('b.txt');
     fx.commit('c.txt');
 
-    expect(await publisher(fileRemote).push({ taskId: 'T-1', repo: REPO, sha: ran })).toEqual({
+    expect(
+      await publisher(fileRemote).push({
+        taskId: 'T-1',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        repo: REPO,
+        sha: ran,
+      }),
+    ).toEqual({
       ok: true,
     });
     expect(sha(fx.bare, 'refs/heads/jarvis/T-1')).toBe(ran);
@@ -90,10 +106,24 @@ describe('GitBranchPublisher.push against a bare repository', () => {
 
   it('pushes a fast-forward on top of an earlier push', async () => {
     const first = fx.commit('b.txt');
-    await publisher(fileRemote).push({ taskId: 'T-1', repo: REPO, sha: first });
+    await publisher(fileRemote).push({
+      taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
+      repo: REPO,
+      sha: first,
+    });
     const second = fx.commit('c.txt');
 
-    expect(await publisher(fileRemote).push({ taskId: 'T-1', repo: REPO, sha: second })).toEqual({
+    expect(
+      await publisher(fileRemote).push({
+        taskId: 'T-1',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        repo: REPO,
+        sha: second,
+      }),
+    ).toEqual({
       ok: true,
     });
     expect(sha(fx.bare, 'refs/heads/jarvis/T-1')).toBe(second);
@@ -101,12 +131,24 @@ describe('GitBranchPublisher.push against a bare repository', () => {
 
   it('refuses a non-fast-forward and leaves the remote branch where it was', async () => {
     const first = fx.commit('b.txt');
-    await publisher(fileRemote).push({ taskId: 'T-1', repo: REPO, sha: first });
+    await publisher(fileRemote).push({
+      taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
+      repo: REPO,
+      sha: first,
+    });
     // The worker rewrites history: amend the pushed commit.
     git(fx.worktree, 'commit', '-q', '--amend', '-m', 'rewritten');
     const rewritten = sha(fx.worktree, 'HEAD');
 
-    const result = await publisher(fileRemote).push({ taskId: 'T-1', repo: REPO, sha: rewritten });
+    const result = await publisher(fileRemote).push({
+      taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
+      repo: REPO,
+      sha: rewritten,
+    });
 
     expect(result).toMatchObject({ ok: false, reason: 'rejected' });
     expect(sha(fx.bare, 'refs/heads/jarvis/T-1')).toBe(first);
@@ -117,7 +159,13 @@ describe('GitBranchPublisher.push against a bare repository', () => {
     git(fx.worktree, 'tag', 'v1');
     git(fx.repo, 'branch', 'other');
 
-    await publisher(fileRemote).push({ taskId: 'T-1', repo: REPO, sha: head });
+    await publisher(fileRemote).push({
+      taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
+      repo: REPO,
+      sha: head,
+    });
 
     expect(git(fx.bare, 'for-each-ref', '--format=%(refname)')).toBe(
       'refs/heads/jarvis/T-1\nrefs/heads/main',
@@ -129,6 +177,8 @@ describe('GitBranchPublisher.push against a bare repository', () => {
 
     const result = await publisher(() => `file://${join(fx.root, 'nope.git')}`).push({
       taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
       repo: REPO,
       sha: head,
     });
@@ -168,7 +218,13 @@ describe('GitBranchPublisher.push with a hostile clone config (ADR-0022)', () =>
     // Reading the worktree must not run the fsmonitor either.
     await pub.status('T-1');
     await pub.headSha('T-1');
-    const result = await pub.push({ taskId: 'T-1', repo: REPO, sha: head });
+    const result = await pub.push({
+      taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
+      repo: REPO,
+      sha: head,
+    });
 
     expect(result).toEqual({ ok: true });
     expect(sha(fx.bare, 'refs/heads/jarvis/T-1')).toBe(head);
@@ -200,6 +256,8 @@ describe('GitBranchPublisher.push with a hostile clone config (ADR-0022)', () =>
     // askpass program would be run, and the moment a token would be sent if it were in scope.
     const result = await publisher(() => `http://127.0.0.1:${target.port}/o/r.git`).push({
       taskId: 'T-1',
+      branch: 'jarvis/T-1',
+      createOnly: false,
       repo: REPO,
       sha: head,
     });
@@ -239,7 +297,15 @@ describe('GitBranchPublisher.push with a hostile clone config (ADR-0022)', () =>
       remoteUrl: fileRemote,
     });
 
-    expect(await pub.push({ taskId: 'T-1', repo: REPO, sha: head })).toEqual({ ok: true });
+    expect(
+      await pub.push({
+        taskId: 'T-1',
+        branch: 'jarvis/T-1',
+        createOnly: false,
+        repo: REPO,
+        sha: head,
+      }),
+    ).toEqual({ ok: true });
     expect(existsSync(helper.marker)).toBe(false);
   });
 });

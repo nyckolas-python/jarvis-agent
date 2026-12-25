@@ -123,6 +123,9 @@ come from the CLI's `result.modelUsage`, and the usage report's "by model" group
 
 ## Tool & Library Notes
 
+- **A push that may only create a branch (2026-12-25).** `--force-with-lease=<ref>:` with an empty expected
+  value fails with `stale info` when the ref exists, and can never overwrite anything.
+
 ### 2026-12-06 — `claude auth status` keeps the plan from login time; the account profile is current
 
 - After a plan change (Max 5x → Ultra) `claude auth status --json` still said `planTier: "max_5x"`: it keeps
