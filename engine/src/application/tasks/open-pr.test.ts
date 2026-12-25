@@ -1233,6 +1233,25 @@ describe('OpenPr — refusals that need no gate', () => {
     expect(app.codeHost.pullRequests[0]?.repo).toBe('o/other');
   });
 
+  it('opens the PR into the target repo’s own base branch', async () => {
+    const app = buildTestApp();
+    const current = app.config.current();
+    app.config.set({
+      ...current,
+      repos: { ...current.repos, allow: ['o/other'], baseBranches: { 'o/other': 'release/next' } },
+    });
+    const { task } = await app.seed.task({
+      stage: 'Implementing',
+      targetRepo: { owner: 'o', name: 'other' },
+    });
+
+    await app.openPr.execute(app.identity.worker(task), TEXT);
+
+    expect(app.codeHost.pullRequests[0]?.input.base).toBe('release/next');
+    expect(app.branchPublisher.bases).toContain('release/next');
+    expect(app.branchPublisher.bases).not.toContain('main');
+  });
+
   it('is refused for a dispatcher and for a finished task', async () => {
     const { app, task, thread, worker } = await setup();
 

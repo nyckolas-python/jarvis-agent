@@ -353,3 +353,18 @@ describe('GitBranchPublisher.push: failures', () => {
     expect(() => statSync(dirname(scratch))).toThrow();
   });
 });
+
+describe('GitBranchPublisher with a repo’s own base branch', () => {
+  it('counts commits and takes the merge base against the branch it is given', async () => {
+    const start = git(fx.worktree, 'rev-parse', 'HEAD');
+    const next = fx.commit('b.txt');
+    git(fx.repo, 'update-ref', 'refs/remotes/origin/release/next', next);
+    fx.commit('c.txt');
+
+    const { publisher: subject } = publisher();
+
+    expect((await subject.status('T-1', 'release/next')).commitsAhead).toBe(1);
+    expect(await subject.mergeBase('T-1', 'release/next')).toBe(next);
+    expect(await subject.mergeBase('T-1')).toBe(start);
+  });
+});

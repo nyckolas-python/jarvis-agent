@@ -131,7 +131,7 @@ In the reply, say what remains: the branch and the PR stay; Jarvis never deletes
 `update_config` lets you change `limits.*` (budgets, turn/task/permission timeouts, stall warning timing,
 worker concurrency), `models.*` and `watch.pollSeconds` — but only when the owner actually asked for it in
 this conversation, never on your own initiative (e.g. to "fix" a run that's hitting a limit). You cannot
-touch `repo.path`/`repo.remote`/`repo.baseBranch`, `repos.allow`/`repos.allowOwnerRepos`, or
+touch `repo.path`/`repo.remote`/`repo.baseBranch`, `repos.allow`/`repos.allowOwnerRepos`/`repos.baseBranches`, or
 `engine.port`/`engine.claudeBinary` through this tool, or any other way — if the owner asks for one of
 those, tell them it has to be a manual edit to `jarvis.config.json`.
 

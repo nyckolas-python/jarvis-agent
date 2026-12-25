@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { TaskStage } from '@jarvis/shared';
+import { baseBranchOf, type JarvisConfig, type TaskStage } from '@jarvis/shared';
 import {
   attachPullRequest,
   pathsDefiningChecks,
@@ -9,6 +9,7 @@ import {
   uiFilesIn,
   type Task,
   type TaskEvent,
+  repoSlug,
 } from '../../domain/index.js';
 import { redOnBase } from './base-comparison.js';
 import { ForbiddenError } from '../errors.js';
@@ -32,6 +33,10 @@ import type { TaskDeps } from './deps.js';
 import { releaseDaily, reportDailyLimit, reserveDaily } from './daily-limit.js';
 import { loadWorkerTask } from './guards.js';
 import { worktreeFor } from './worktree-for.js';
+
+/** The base branch of the task's own repo (`repos.baseBranches`), else `repo.baseBranch`. */
+const baseOf = (config: JarvisConfig, task: Task): string =>
+  baseBranchOf(config, task.targetRepo ? repoSlug(task.targetRepo) : null);
 
 export interface OpenPrInput {
   readonly title?: string;
@@ -430,7 +435,7 @@ export class OpenPr {
     }
 
     const worktree = await worktreeFor(deps.worktrees, task);
-    const status = await deps.branchPublisher.status(task.id);
+    const status = await deps.branchPublisher.status(task.id, baseOf(deps.config.current(), task));
     if (status.dirtyFiles.length > 0) {
       return {
         ok: false,
@@ -502,7 +507,7 @@ export class OpenPr {
     }
 
     // The tree must still be what was checked. The pushed sha is the one that ran either way.
-    const after = await this.settled(task.id, headSha);
+    const after = await this.settled(task.id, headSha, baseOf(this.deps.config.current(), task));
     if (after.refusal !== null) return after.refusal;
 
     let used = current.filter((e) => e.type === 'check_skipped').length;
@@ -567,7 +572,7 @@ export class OpenPr {
     let ci = false;
     try {
       ci = await this.deps.codeHost.hasCiWorkflow(
-        this.deps.config.current().repo.baseBranch,
+        baseOf(this.deps.config.current(), task),
         task.targetRepo ?? undefined,
       );
     } catch {
@@ -575,7 +580,7 @@ export class OpenPr {
     }
     if (!ci) {
       void repo;
-      return `A skip leaves the decision to CI, and ${this.deps.config.current().repo.baseBranch} has no GitHub Actions workflow (or it could not be read). Fix the check instead, or ask the owner.`;
+      return `A skip leaves the decision to CI, and ${baseOf(this.deps.config.current(), task)} has no GitHub Actions workflow (or it could not be read). Fix the check instead, or ask the owner.`;
     }
     return null;
   }
@@ -630,6 +635,7 @@ export class OpenPr {
       taskId: task.id,
       repo,
       path: 'AGENTS.md',
+      base: baseOf(deps.config.current(), task),
     });
     if (markdown === null) return frozen;
     const fresh = deps.repoInfo.parseCommands(markdown);
@@ -734,6 +740,7 @@ export class OpenPr {
       outcome.unavailable === null && reds.length > 0
         ? await redOnBase(deps, {
             taskId: task.id,
+            base: baseOf(deps.config.current(), task),
             reds,
             timeoutMs: limits.checkTimeoutMinutes * 60_000,
             signal,
@@ -862,11 +869,12 @@ export class OpenPr {
   private async settled(
     taskId: string,
     headSha: string,
+    base: string,
   ): Promise<{ refusal: OpenPrResult | null; status: BranchStatus }> {
     const { branchPublisher } = this.deps;
     const [now, status] = await Promise.all([
       branchPublisher.headSha(taskId),
-      branchPublisher.status(taskId),
+      branchPublisher.status(taskId, base),
     ]);
     if (now !== headSha) {
       return {
@@ -977,7 +985,7 @@ export class OpenPr {
       const made = await deps.codeHost.createPullRequest(
         {
           head: task.branch,
-          base: deps.config.current().repo.baseBranch,
+          base: baseOf(deps.config.current(), task),
           title: input.input.title ?? '',
           body: pullRequestBody({
             body: input.input.body ?? '',

@@ -85,9 +85,8 @@ export class GitBranchPublisher implements BranchPublisher {
     return (await this.read(taskId, ['rev-parse', 'HEAD'])).trim();
   }
 
-  async status(taskId: string): Promise<BranchStatus> {
-    const cwd = this.worktreeOf(taskId);
-    const base = await this.baseRef(cwd);
+  async status(taskId: string, baseBranch?: string): Promise<BranchStatus> {
+    const base = await this.baseRef(taskId, baseBranch);
     const [porcelain, ahead, changed] = await Promise.all([
       this.read(taskId, [
         'status',
@@ -178,6 +177,7 @@ export class GitBranchPublisher implements BranchPublisher {
     readonly taskId: string;
     readonly repo: RepoTarget;
     readonly path: string;
+    readonly base?: string;
   }): Promise<string | null> {
     const { taskId, repo, path } = input;
     if (!TASK_ID.test(taskId)) throw new Error(`Invalid task id: ${JSON.stringify(taskId)}`);
@@ -194,7 +194,7 @@ export class GitBranchPublisher implements BranchPublisher {
       });
       const url = this.options.remoteUrl?.(repo) ?? gitUrl(repo);
       await this.git(
-        [...HARDENING, 'fetch', '--quiet', '--depth=1', '--no-tags', url, this.options.baseBranch],
+        [...HARDENING, 'fetch', '--quiet', '--depth=1', '--no-tags', url, input.base ?? this.options.baseBranch],
         {
           cwd: gitDir,
           env: this.pushEnv(url, repo),
@@ -212,8 +212,8 @@ export class GitBranchPublisher implements BranchPublisher {
     }
   }
 
-  async mergeBase(taskId: string): Promise<string> {
-    const base = await this.baseRef(this.worktreeOf(taskId));
+  async mergeBase(taskId: string, baseBranch?: string): Promise<string> {
+    const base = await this.baseRef(taskId, baseBranch);
     return (await this.read(taskId, ['merge-base', 'HEAD', base])).trim();
   }
 
@@ -272,8 +272,9 @@ export class GitBranchPublisher implements BranchPublisher {
    * The base as already fetched when the worktree was made — `<remote>/<base>` if that ref exists,
    * the local branch otherwise (a repo with no remote). No fetch: a read must not use the network.
    */
-  private async baseRef(cwd: string): Promise<string> {
-    const { remote, baseBranch } = this.options;
+  private async baseRef(taskId: string, baseBranch = this.options.baseBranch): Promise<string> {
+    const cwd = this.worktreeOf(taskId);
+    const { remote } = this.options;
     const tracking = `refs/remotes/${remote}/${baseBranch}`;
     try {
       await this.git([...READ_ONLY, 'rev-parse', '--verify', '--quiet', tracking], {

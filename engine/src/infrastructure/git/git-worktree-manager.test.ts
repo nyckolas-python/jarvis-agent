@@ -147,6 +147,36 @@ describe('GitWorktreeManager', () => {
       ).toEqual({ branch: wt.branch, path: wt.path });
     });
 
+    it('branches a target repo from its own base branch, slash and all', async () => {
+      const source = join(root, 'target-source');
+      git(source, 'checkout', '-q', '-b', 'release/next');
+      writeFileSync(join(source, 'next.txt'), 'next');
+      git(source, 'add', '.');
+      git(source, 'commit', '-qm', 'next');
+      git(source, 'push', '-q', targetBare, 'release/next');
+      const manager = new GitWorktreeManager({
+        repoPath: repo,
+        remote: 'origin',
+        baseBranch: 'main',
+        baseBranchFor: () => 'release/next',
+        worktreesDir,
+        targetRepos: {
+          resolver: new AllowedRepoResolver(
+            { allow: ['owner/target'], allowOwnerRepos: false, allowSelf: false },
+            { botLogin: () => Promise.resolve('irrelevant') },
+            null,
+          ),
+          reposRoot,
+          token: 'irrelevant',
+          cloneUrl: () => targetBare,
+        },
+      });
+
+      const wt = await manager.create('T-6', { owner: 'owner', name: 'target' });
+
+      expect(existsSync(join(wt.path, 'next.txt'))).toBe(true);
+    });
+
     it('never touches the default repo.path when a target repo is given', async () => {
       await managerWithTargetRepos().create('T-5', { owner: 'owner', name: 'target' });
       expect(existsSync(join(worktreesDir, 'T-5', 'a.txt'))).toBe(false);

@@ -36,6 +36,7 @@ describe('UpdateConfig', () => {
     { repos: { allow: ['owner/name'] } },
     { repos: { allowOwnerRepos: true } },
     { repos: { allowSelf: true } },
+    { repos: { baseBranches: { 'owner/name': 'next' } } },
     { engine: { port: 9999 } },
     { engine: { claudeBinary: '/usr/bin/claude' } },
   ])('rejects a patch touching %j, and writes nothing', async (patch) => {

@@ -4,8 +4,7 @@ import {
   JarvisConfigSchema,
   RETIRED_CONFIG_KEYS,
   dropRetiredConfigKeys,
-  formatConfigError,
-} from './config.js';
+  formatConfigError, baseBranchOf } from './config.js';
 
 describe('jarvis.config.example.json', () => {
   it('parses against the schema and names the remote, not a URL', () => {
@@ -53,7 +52,12 @@ describe('JarvisConfigSchema', () => {
       bitbucketReviewers: [],
       autoAllowedCommands: [],
     });
-    expect(config.repos).toEqual({ allow: [], allowOwnerRepos: false, allowSelf: false });
+    expect(config.repos).toEqual({
+      allow: [],
+      allowOwnerRepos: false,
+      allowSelf: false,
+      baseBranches: {},
+    });
     expect(config.engine).toEqual({ port: 4310, claudeBinary: 'claude' });
     expect(config.memory).toEqual({ softCapChars: 4000, backupsKept: 20 });
     expect(config.telemetry).toEqual({
@@ -111,6 +115,7 @@ describe('JarvisConfigSchema', () => {
       allow: ['owner/name', 'other-owner/other-repo'],
       allowOwnerRepos: true,
       allowSelf: false,
+      baseBranches: {},
     });
   });
 
@@ -202,4 +207,41 @@ describe('memory block (ADR-0021)', () => {
     );
     expect(JarvisConfigSchema.safeParse({ ...minimal, memory: { cap: 1 } }).success).toBe(false);
   });
+});
+
+describe('repos.baseBranches', () => {
+  const parse = (repos: unknown) =>
+    JarvisConfigSchema.parse({ repo: { path: '/repo', baseBranch: 'trunk' }, repos });
+
+  it('gives a listed repo its own base branch and every other repo repo.baseBranch', () => {
+    const config = parse({
+      allow: ['acme/shop', 'bitbucket:acme/site'],
+      baseBranches: { 'bitbucket:acme/site': 'release/next' },
+    });
+
+    expect(baseBranchOf(config, 'bitbucket:Acme/Site')).toBe('release/next');
+    expect(baseBranchOf(config, 'acme/shop')).toBe('trunk');
+    expect(baseBranchOf(config, 'acme/site')).toBe('trunk');
+    expect(baseBranchOf(config, null)).toBe('trunk');
+  });
+
+  it('keeps a config without the key valid', () => {
+    expect(parse({ allow: ['acme/shop'] }).repos.baseBranches).toEqual({});
+  });
+
+  it('refuses a key that repos.allow does not hold, or lists twice', () => {
+    expect(() => parse({ allow: [], baseBranches: { 'acme/shop': 'next' } })).toThrow(
+      /not in repos\.allow/,
+    );
+    expect(() =>
+      parse({ allow: ['acme/shop'], baseBranches: { 'acme/shop': 'a', 'Acme/Shop': 'b' } }),
+    ).toThrow(/listed twice/);
+  });
+
+  it.each(['', '-x', '/a', 'a/', 'a b', 'a..b', 'a:b', 'a//b', '+a b', 'x.lock', '.hidden'])(
+    'refuses the branch name %j',
+    (branch) => {
+      expect(() => parse({ allow: ['acme/shop'], baseBranches: { 'acme/shop': branch } })).toThrow();
+    },
+  );
 });

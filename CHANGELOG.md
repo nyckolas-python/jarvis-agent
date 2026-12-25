@@ -13,6 +13,11 @@ its bullet in that commit. Nothing is written after a deploy: the commit the ser
 or the operator and ends with the PR number or the short sha. Docs-only and test-only commits are left out
 unless they change how people work.
 
+## 2026-12-25
+
+- **Added:** each repository of `repos.allow` can have its own base branch: `repos.baseBranches`, for example
+  `{"bitbucket:acme/site": "release/next"}`. Without an entry `repo.baseBranch` applies, as before (#1).
+
 ## 2026-12-24
 
 - **Added:** Jarvis works with Bitbucket Cloud repositories: clone, draft pull request, CI statuses (Pipelines

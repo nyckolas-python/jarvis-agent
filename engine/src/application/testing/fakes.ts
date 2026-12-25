@@ -744,12 +744,17 @@ export class FakeBranchPublisher implements BranchPublisher {
   /** How many times `baseFile` was asked. */
   baseFileCalls = 0;
 
-  async baseFile(input: { path: string }): Promise<string | null> {
+  /** The base branch each `status`, `mergeBase` and `baseFile` call was given. */
+  readonly bases: (string | undefined)[] = [];
+
+  async baseFile(input: { path: string; base?: string }): Promise<string | null> {
+    this.bases.push(input.base);
     this.baseFileCalls += 1;
     return this.baseFiles.get(input.path) ?? null;
   }
 
-  async mergeBase(): Promise<string> {
+  async mergeBase(_taskId: string, base?: string): Promise<string> {
+    this.bases.push(base);
     return this.mergeBaseSha;
   }
 
@@ -773,7 +778,8 @@ export class FakeBranchPublisher implements BranchPublisher {
     return this.sha;
   }
 
-  async status(taskId: string): Promise<BranchStatus> {
+  async status(taskId: string, base?: string): Promise<BranchStatus> {
+    this.bases.push(base);
     this.statusCalls.push(taskId);
     return this.state;
   }

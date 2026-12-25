@@ -1,5 +1,6 @@
+import { baseBranchOf } from '@jarvis/shared';
 import { join } from 'node:path';
-import {
+import { repoSlug,
   acceptsFollowUp,
   ciState,
   assignWorkerSession,
@@ -474,7 +475,15 @@ export class StartRun {
             taskId: run.taskId,
             // ADR-0014: Playwright MCP writes unnamed screenshots straight into the task's artifacts.
             screenshotsDir: join(this.deps.artifacts.dirFor(run.taskId), 'screenshots'),
-            ...(prepared.task === null ? {} : { taskKind: prepared.task.kind }),
+            ...(prepared.task === null
+              ? {}
+              : {
+                  taskKind: prepared.task.kind,
+                  baseBranch: baseBranchOf(
+                    current,
+                    prepared.task.targetRepo ? repoSlug(prepared.task.targetRepo) : null,
+                  ),
+                }),
           }),
       threadId: run.threadId,
       sessionId: session.id,

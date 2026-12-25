@@ -11,8 +11,7 @@ import {
   PLAYWRIGHT_BROWSER_VERSION,
   PLAYWRIGHT_MCP,
   playwrightToolName,
-  writeRunFiles,
-} from './run-files.js';
+  writeRunFiles, buildWorkerSettings } from './run-files.js';
 import { specOf } from './spec-fixture.js';
 
 const REPO_AGENT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../agent');
@@ -341,6 +340,20 @@ describe('writeRunFiles', () => {
           'Bash(git push origin main:*)',
           'Bash(git push origin HEAD:main:*)',
           'Bash(git push origin :*)',
+        ]),
+      );
+      expect(new Set(deny).size).toBe(deny.length);
+    });
+
+    it('also denies pushes to the task repo’s own base branch', async () => {
+      const settings = await buildWorkerSettings(ctxOf(), 'build', 'release/next');
+      const { deny } = settings['permissions'] as { deny: string[] };
+
+      expect(deny).toEqual(
+        expect.arrayContaining([
+          'Bash(git push origin main:*)',
+          'Bash(git push origin release/next:*)',
+          'Bash(git push origin HEAD:release/next:*)',
         ]),
       );
       expect(new Set(deny).size).toBe(deny.length);

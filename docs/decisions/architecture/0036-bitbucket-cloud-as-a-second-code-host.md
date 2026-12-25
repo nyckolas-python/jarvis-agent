@@ -18,6 +18,10 @@ A repository the owner wants Jarvis to work on lives on Bitbucket Cloud. Jarvis 
 - CI state is the commit statuses of any CI. Logs and re-run exist for Pipelines only, and a re-run starts a
   new pipeline with the same target. `bitbucket-pipelines.yml` on the base branch is the CI evidence for a skip.
 - Reviewers are account uuids in `allowlist.bitbucketReviewers`, a list only the owner edits.
+- `repos.baseBranches` maps a `repos.allow` entry (GitHub or Bitbucket) to that repo's base branch; a repo
+  without one, and the default `repo.path` when no repo is named, use `repo.baseBranch`. It is read from the
+  current config at each use, so an edit applies without a restart and an open PR keeps its base. A separate
+  map leaves `repos.allow` a list of strings. Only the owner edits it.
 
 ## Consequences
 

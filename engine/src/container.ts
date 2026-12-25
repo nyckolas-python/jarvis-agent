@@ -1,3 +1,5 @@
+import { repoSlug } from './domain/index.js';
+import { baseBranchOf } from '@jarvis/shared';
 import { BitbucketCodeHost } from './infrastructure/bitbucket/bitbucket-code-host.js';
 import { secretsOf, type BitbucketCredentials } from './infrastructure/bitbucket/credentials.js';
 import { RoutingCodeHost } from './infrastructure/bitbucket/routing-code-host.js';
@@ -401,6 +403,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       repoPath: config.repo.path,
       remote: config.repo.remote,
       baseBranch: config.repo.baseBranch,
+      baseBranchFor: (target) => baseBranchOf(provider.current(), repoSlug(target)),
       worktreesDir: join(home.root, 'worktrees'),
       ...(!hasToken
         ? {}

@@ -18,6 +18,8 @@ export interface GitWorktreeManagerOptions {
   readonly repoPath: string;
   readonly remote: string;
   readonly baseBranch: string;
+  /** A targeted repo's own base (`repos.baseBranches`), read at each use; else `baseBranch`. */
+  readonly baseBranchFor?: (target: TargetRepo) => string;
   readonly worktreesDir: string;
   /** ADR-0012: resolves and clones a task's target repo when `create` is given one. */
   readonly targetRepos?: {
@@ -138,7 +140,7 @@ export class GitWorktreeManager implements WorktreeManager {
     }
     const { worktreesDir } = this.options;
     const path = join(worktreesDir, taskId);
-    const branch = targetRepo === null ? '' : this.options.baseBranch;
+    const branch = targetRepo === null ? '' : this.baseBranchOfTarget(targetRepo);
     if (existsSync(path)) return { branch, path };
 
     const created = { worktree: true, branch: false };
@@ -301,7 +303,11 @@ export class GitWorktreeManager implements WorktreeManager {
         `check that ${targetRepo.host === 'bitbucket' ? 'BITBUCKET_TOKEN' : 'GITHUB_TOKEN'} can read the repository and that it exists`,
       );
     }
-    return { repoPath: clonedPath, remote: 'origin', baseBranch };
+    return { repoPath: clonedPath, remote: 'origin', baseBranch: this.baseBranchOfTarget(targetRepo) };
+  }
+
+  private baseBranchOfTarget(target: TargetRepo): string {
+    return this.options.baseBranchFor?.(target) ?? this.options.baseBranch;
   }
 
   private async branchExists(branch: string, source: SourceRepo): Promise<boolean> {
