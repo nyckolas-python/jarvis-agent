@@ -270,21 +270,24 @@ export class GitBranchPublisher implements BranchPublisher {
 
   /**
    * The base as already fetched when the worktree was made — `<remote>/<base>` if that ref exists,
-   * the local branch otherwise (a repo with no remote). No fetch: a read must not use the network.
+   * the local branch otherwise (a repo with no remote). A clone made on demand names its remote
+   * `origin` whatever `repo.remote` is (ADR-0012), so that is tried too. No fetch: a read must not
+   * use the network.
    */
   private async baseRef(taskId: string, baseBranch = this.options.baseBranch): Promise<string> {
     const cwd = this.worktreeOf(taskId);
-    const { remote } = this.options;
-    const tracking = `refs/remotes/${remote}/${baseBranch}`;
-    try {
-      await this.git([...READ_ONLY, 'rev-parse', '--verify', '--quiet', tracking], {
-        cwd,
-        env: this.baseEnv(),
-      });
-      return `${remote}/${baseBranch}`;
-    } catch {
-      return baseBranch;
+    for (const remote of new Set([this.options.remote, 'origin'])) {
+      try {
+        await this.git(
+          [...READ_ONLY, 'rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${baseBranch}`],
+          { cwd, env: this.baseEnv() },
+        );
+        return `${remote}/${baseBranch}`;
+      } catch {
+        // Not under this remote.
+      }
     }
+    return baseBranch;
   }
 
   private baseEnv(): NodeJS.ProcessEnv {

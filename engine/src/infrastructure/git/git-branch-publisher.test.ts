@@ -368,3 +368,21 @@ describe('GitBranchPublisher with a repo’s own base branch', () => {
     expect(await subject.mergeBase('T-1')).toBe(start);
   });
 });
+
+describe('GitBranchPublisher when repo.remote is not the clone’s origin', () => {
+  it('finds a cloned repo’s base branch under origin', async () => {
+    const next = fx.commit('b.txt');
+    git(fx.repo, 'update-ref', 'refs/remotes/origin/release/next', next);
+    fx.commit('c.txt');
+    const subject = new GitBranchPublisher({
+      token: TOKEN,
+      worktreesDir: fx.worktreesDir,
+      baseBranch: 'main',
+      remote: 'upstream',
+      env: ENGINE_ENV,
+    });
+
+    expect((await subject.status('T-1', 'release/next')).commitsAhead).toBe(1);
+    expect(await subject.mergeBase('T-1', 'release/next')).toBe(next);
+  });
+});
