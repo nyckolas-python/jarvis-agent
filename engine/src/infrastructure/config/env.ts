@@ -60,6 +60,10 @@ const isHttpUrl = (value: string): boolean => {
 
 const LOG_LEVELS: readonly LogLevel[] = ['error', 'warn', 'info'];
 
+export function jarvisHomeDir(source: EnvSource = process.env): string {
+  return nonEmpty(source['JARVIS_HOME']) ?? join(homedir(), '.jarvis');
+}
+
 /** `process.env` is read here and in main.ts only (architecture test). */
 export function loadEnv(source: EnvSource = process.env): JarvisEnv {
   const databaseUrl = nonEmpty(source['DATABASE_URL']);
@@ -106,7 +110,7 @@ export function loadEnv(source: EnvSource = process.env): JarvisEnv {
     );
   }
   return {
-    jarvisHome: nonEmpty(source['JARVIS_HOME']) ?? join(homedir(), '.jarvis'),
+    jarvisHome: jarvisHomeDir(source),
     databaseUrl,
     listenHost,
     logLevel,

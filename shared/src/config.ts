@@ -224,6 +224,14 @@ export const JarvisConfigSchema = z.strictObject({
         ]),
     })
     .prefault({}),
+  /** ADR-0039: resource limits of each sandboxed foreign CLI (systemd user scope). */
+  sandbox: z
+    .strictObject({
+      memory: memoryLimit.default('1g'),
+      cpus: z.number().positive().default(1.5),
+      pids: positiveInt(512),
+    })
+    .prefault({}),
   /** ADR-0021: the self-curating memory under `## Learned` in `USER.md`. */
   memory: z
     .strictObject({

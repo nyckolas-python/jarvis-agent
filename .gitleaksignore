@@ -1,1 +1,4 @@
 fe3f95717c27474638726d3018cf923923348e4f:engine/src/application/queries/run-stats-text.test.ts:aws-access-token:10
+# Made-up keys in the sandbox test: it checks that values shaped like credentials are refused.
+dc037678936e38f8d1d87604115f323ec71a2a33:engine/src/infrastructure/sandbox/bwrap-args.test.ts:generic-api-key:32
+dc037678936e38f8d1d87604115f323ec71a2a33:engine/src/infrastructure/sandbox/bwrap-args.test.ts:gitlab-pat:33

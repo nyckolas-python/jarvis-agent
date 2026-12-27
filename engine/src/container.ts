@@ -7,6 +7,7 @@ import { secretsOf, type BitbucketCredentials } from './infrastructure/bitbucket
 import { RoutingCodeHost } from './infrastructure/bitbucket/routing-code-host.js';
 // Composition root (ADR-0002): the only place adapters are constructed and wired to the application.
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import type { JarvisConfig } from '@jarvis/shared';
@@ -67,6 +68,7 @@ import type { RepoResolver } from './application/index.js';
 import { CodeHostError, GitHubCodeHost, defaultGitHubRepo } from './infrastructure/github/index.js';
 import { CryptoIdGenerator } from './infrastructure/ids/crypto-id-generator.js';
 import { ConsoleLogger } from './infrastructure/logging/console-logger.js';
+import { BwrapSandbox, protectedPaths } from './infrastructure/sandbox/bwrap-sandbox.js';
 import { FileProfileFiles } from './infrastructure/profile/file-profile-files.js';
 import { FileProfileStore } from './infrastructure/profile/file-profile-store.js';
 import { AgentsMdRepoInfo } from './infrastructure/repo/agents-md-repo-info.js';
@@ -332,6 +334,19 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       };
     },
   });
+
+  // ADR-0039: no provider runs in the sandbox yet; the line tells the owner whether it would work.
+  void new BwrapSandbox({
+    limits: () => config.sandbox,
+    protectedPaths: protectedPaths(homedir(), home.root),
+    logger,
+  })
+    .availability()
+    .then((sandbox) =>
+      sandbox.available
+        ? logger.info('process sandbox is available')
+        : logger.warn('process sandbox is unavailable', { reason: sandbox.reason }),
+    );
 
   const providers: ModelProviders = {
     claude: new ClaudeModelProvider({

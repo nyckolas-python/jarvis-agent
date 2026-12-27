@@ -76,6 +76,7 @@
       "**/*.html"
     ]
   },
+  "sandbox": { "memory": "1g", "cpus": 1.5, "pids": 512 },
   "memory": {
     "softCapChars": 4000,
     "backupsKept": 20
