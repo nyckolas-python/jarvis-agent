@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
@@ -20,10 +20,26 @@ import {
   type ProtectedPath,
   type SandboxLimits,
 } from './bwrap-args.js';
-import { startEgressProxy } from './egress-proxy.js';
+import { startEgressProxy, type EgressProxy } from './egress-proxy.js';
 
 const FORWARDER = fileURLToPath(new URL('./forwarder.mjs', import.meta.url));
 const run = promisify(execFile);
+const MAX_REFUSED = 50;
+
+/** A protected path that is itself a symlink is guarded under both names. */
+async function withRealPaths(paths: readonly ProtectedPath[]): Promise<ProtectedPath[]> {
+  const real = (path: string) => realpath(path).catch(() => path);
+  const resolved = await Promise.all(
+    paths.map(async ({ path, except = [] }) => ({
+      path: await real(path),
+      except: [...except, ...(await Promise.all(except.map(real)))],
+    })),
+  );
+  return [...paths, ...resolved].map(({ path, except = [] }) => ({
+    path,
+    except: [...except, ...resolved.flatMap((r) => r.except)],
+  }));
+}
 
 /** What the engine must never hand to a foreign process. */
 export function protectedPaths(home: string, jarvisHome: string): ProtectedPath[] {
@@ -96,37 +112,46 @@ export class BwrapSandbox implements ProcessSandbox {
     );
     assertAllowedMounts(
       mounts.map((m) => m.source),
-      this.options.protectedPaths,
+      await withRealPaths(this.options.protectedPaths),
     );
     const availability = await this.availability();
     if (!availability.available) return { status: 'unavailable', reason: availability.reason };
 
     // mkdtemp gives 0700, and a short path: a Unix socket name is limited to about 100 bytes.
     const netDir = await mkdtemp(join(tmpdir(), 'sbx-'));
-    const refused: string[] = [];
-    const proxy = await startEgressProxy({
-      socketPath: join(netDir, 'proxy.sock'),
-      allowHosts: request.allowHosts,
-      onRefused: (target, reason) => {
-        refused.push(target);
-        this.options.logger.warn('sandbox proxy refused a connection', { target, reason });
-      },
-    });
+    const refused = new Set<string>();
+    let proxy: EgressProxy | undefined;
     const cleanUp = async () => {
-      await proxy.close();
+      await proxy?.close();
       await rm(netDir, { recursive: true, force: true });
     };
-
-    const args = bwrapArgs(request, mounts, {
-      nodeBinary: process.execPath,
-      forwarder: FORWARDER,
-      netDir,
-    });
-    const child = spawn('systemd-run', [...scopeArgs(this.options.limits()), 'bwrap', ...args], {
-      env: hostEnv(),
-      stdio: ['pipe', 'pipe', 'pipe'],
-      detached: true,
-    });
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      proxy = await startEgressProxy({
+        socketPath: join(netDir, 'proxy.sock'),
+        allowHosts: request.allowHosts,
+        // The sandboxed process chooses the targets: each is kept and logged once, up to a cap.
+        onRefused: (target, reason) => {
+          const short = target.slice(0, 200);
+          if (refused.has(short) || refused.size >= MAX_REFUSED) return;
+          refused.add(short);
+          this.options.logger.warn('sandbox proxy refused a connection', { target: short, reason });
+        },
+      });
+      const args = bwrapArgs(request, mounts, {
+        nodeBinary: process.execPath,
+        forwarder: FORWARDER,
+        netDir,
+      });
+      child = spawn('systemd-run', [...scopeArgs(this.options.limits()), 'bwrap', ...args], {
+        env: hostEnv(),
+        stdio: ['pipe', 'pipe', 'pipe'],
+        detached: true,
+      });
+    } catch (error) {
+      await cleanUp();
+      return { status: 'unavailable', reason: (error as Error).message.slice(0, 500) };
+    }
 
     let reason: SandboxExit['reason'] = 'exited';
     const kill = () => {
@@ -154,7 +179,7 @@ export class BwrapSandbox implements ProcessSandbox {
         finished = true;
         clearTimeout(timer);
         request.signal?.removeEventListener('abort', abort);
-        void cleanUp().finally(() => resolve({ code, signal, reason, refused }));
+        void cleanUp().finally(() => resolve({ code, signal, reason, refused: [...refused] }));
       };
       child.on('error', (error) => {
         this.options.logger.error('sandbox process failed', { error: error.message });

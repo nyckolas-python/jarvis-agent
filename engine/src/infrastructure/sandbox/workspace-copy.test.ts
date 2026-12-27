@@ -27,6 +27,12 @@ it('copies the worktree HEAD without remote, config or untracked files', async (
   git(repo, 'commit', '--quiet', '-m', 'a');
   git(repo, 'config', 'credential.helper', 'store');
   git(repo, 'remote', 'add', 'origin', 'https://example.com/a.git');
+  git(repo, 'checkout', '--quiet', '-b', 'other-task');
+  writeFileSync(join(repo, 'other.txt'), 'other');
+  git(repo, 'add', 'other.txt');
+  git(repo, 'commit', '--quiet', '-m', 'other');
+  const other = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'checkout', '--quiet', 'main');
   git(repo, 'worktree', 'add', '--quiet', '-b', 'task', worktree);
   writeFileSync(join(worktree, 'b.txt'), 'b');
   git(worktree, 'add', 'b.txt');
@@ -38,6 +44,7 @@ it('copies the worktree HEAD without remote, config or untracked files', async (
   expect(head).toBe(git(worktree, 'rev-parse', 'HEAD'));
   expect(git(copy, 'rev-parse', 'HEAD')).toBe(head);
   expect(git(copy, 'remote')).toBe('');
+  expect(() => git(copy, 'cat-file', '-e', other)).toThrow();
   expect(readFileSync(join(copy, '.git', 'config'), 'utf8')).not.toMatch(/credential|example\.com/);
   expect(existsSync(join(copy, '.env'))).toBe(false);
 

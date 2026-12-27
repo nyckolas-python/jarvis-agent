@@ -33,6 +33,8 @@ isolate the process itself, without root and without a server change.
 - Allowed hosts remain a way to send code out; the proxy does not read TLS.
 - Sandboxes are counted in `user-1000.slice`, not in `jarvis.slice`. Keeping them there needs
   `Delegate=yes` on the engine unit, a server change.
+- The `agy` allowlist is not proven yet: inside the sandbox `agy models` did not find its login, so the
+  `agy` adapter has to confirm it (see `engine/LEARNINGS.md`).
 - A CLI's own sandbox cannot start inside `bwrap`; adapters must turn it off.
 - Tests with a real `bwrap` are skipped where user namespaces or a user systemd are missing.
   `pnpm --filter @jarvis/engine sandbox:check` proves the isolation on a given machine.

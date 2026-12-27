@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -107,4 +107,22 @@ describe.skipIf(!available)('a real sandbox', () => {
     );
     expect(exit.stdout).not.toContain('all');
   }, 30_000);
+});
+
+it('guards a protected path that is itself a symlink', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'sbx-link-'));
+  await mkdir(join(dir, 'data'));
+  await symlink(join(dir, 'data'), join(dir, '.ssh'));
+  const sandbox = new BwrapSandbox({
+    limits: () => ({ memory: '256m', cpus: 1, pids: 64 }),
+    protectedPaths: [{ path: join(dir, '.ssh') }],
+    logger,
+  });
+  try {
+    await expect(
+      sandbox.start(request('true', { mounts: [{ source: join(dir, '.ssh') }] })),
+    ).rejects.toThrow('refuses to mount');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

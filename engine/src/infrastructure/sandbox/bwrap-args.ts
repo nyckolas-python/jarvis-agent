@@ -20,13 +20,17 @@ export interface ProtectedPath {
 }
 
 const SECRET_NAME =
-  /(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_?KEY|DATABASE_URL|SSH_AUTH_SOCK|ASKPASS)|^(GH|GITHUB|BITBUCKET|ANTHROPIC)_/i;
-const SECRET_VALUE = /\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|ATATT[\w-]{16,})/;
+  /(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_?KEY|_KEY$|DATABASE_URL|SSH_AUTH_SOCK|ASKPASS)|^(GH|GITHUB|BITBUCKET|ANTHROPIC)_/i;
+// GitHub, Atlassian, GitLab, OpenAI/Anthropic and Google key shapes, under any name.
+const SECRET_VALUE =
+  /\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|glpat-[\w-]{16,}|ATATT[\w-]{16,}|sk-[\w-]{16,}|AIza[\w-]{30,})/;
+/** A URL with a user part, with or without a password. */
+const URL_LOGIN = /:\/\/[^/\s]+@/;
 
 /** Git tokens and API keys never enter the sandbox: the login is a mounted file, not a variable. */
 export function assertNoSecrets(env: Readonly<Record<string, string>>): void {
   for (const [name, value] of Object.entries(env)) {
-    if (SECRET_NAME.test(name) || SECRET_VALUE.test(value) || /:\/\/[^/\s]+:[^/\s]+@/.test(value)) {
+    if (SECRET_NAME.test(name) || SECRET_VALUE.test(value) || URL_LOGIN.test(value)) {
       throw new Error(`the sandbox refuses the variable ${name}: it looks like a credential`);
     }
   }

@@ -241,3 +241,7 @@ by hand), then with the old ones removed. See `drizzle/0014` and `0015`.
   the scope to know the limit holds.
 - A scope over its memory limit is stopped with SIGTERM by default; `OOMPolicy=kill` kills it all at once.
 - `FileConfigProvider.load()` starts a file watcher: a one-shot script must `close()` it or never exits.
+- `agy models` inside the sandbox reported "You are not logged into Antigravity" with `~/.gemini` and
+  `~/.config/antigravity` mounted, read-only and writable, while it works outside. The proxy refused only
+  `play.googleapis.com` (telemetry), so the allowlist is not yet proven for a signed-in `agy`; the login
+  mounting of the adapter has to find what else it reads.

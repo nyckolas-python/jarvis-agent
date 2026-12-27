@@ -100,6 +100,8 @@ export async function startEgressProxy(options: ProxyOptions): Promise<EgressPro
     options.onRefused(request.url ?? '', `${request.method} is not allowed`);
     response.writeHead(405, { connection: 'close' }).end();
   });
+  // The proxy lives in the engine process, outside the sandbox's own limits.
+  server.maxConnections = 64;
   server.on('connection', track);
   server.on('connect', (request, client, head) => {
     track(client);

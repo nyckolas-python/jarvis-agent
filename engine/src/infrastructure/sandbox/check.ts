@@ -5,14 +5,14 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { text } from 'node:stream/consumers';
 import type { ProcessSandbox } from '../../application/ports/process-sandbox.js';
-import { FileConfigProvider } from '../config/index.js';
+import { FileConfigProvider, jarvisHomeDir } from '../config/index.js';
 import { ConsoleLogger } from '../logging/console-logger.js';
 import { SANDBOX_NODE } from './bwrap-args.js';
 import { BwrapSandbox, protectedPaths } from './bwrap-sandbox.js';
 
 // Runs inside the sandbox; argv: the host paths that must be absent, then a file it must not create.
 const PROBE = `
-const { existsSync, writeFileSync } = require('node:fs');
+const { existsSync, readdirSync, writeFileSync } = require('node:fs');
 const net = require('node:net');
 const absent = process.argv.slice(1, -1);
 const outside = process.argv.at(-1);
@@ -24,8 +24,10 @@ const open = (port, host, request) => new Promise((done) => {
   socket.on('connect', () => request ? socket.write(request) : finish('connected'));
   socket.on('data', (data) => finish(String(data).split(' ')[1]));
 });
-const tunnel = (host) =>
-  open(3128, '127.0.0.1', 'CONNECT ' + host + ':443 HTTP/1.1\\r\\nHost: ' + host + '\\r\\n\\r\\n');
+const ask = (line) => open(3128, '127.0.0.1', line + ' HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n');
+const tunnel = (host, port = 443) => ask('CONNECT ' + host + ':' + port);
+// Only the sandbox's own processes may be listed.
+const processes = readdirSync('/proc').filter((pid) => /^\\d+$/.test(pid)).length;
 (async () => {
   try { writeFileSync(outside, 'x'); } catch {}
   console.log(JSON.stringify({
@@ -33,6 +35,10 @@ const tunnel = (host) =>
     direct: await open(443, '1.1.1.1'),
     allowed: await tunnel('chatgpt.com'),
     refused: await tunnel('example.com'),
+    port: await tunnel('chatgpt.com', 22),
+    method: await ask('GET http://chatgpt.com/'),
+    local: await tunnel('localhost'),
+    processes,
   }));
 })();
 `;
@@ -56,7 +62,8 @@ export async function runSandboxCheck(
       cwd: '/',
       env: {},
       mounts: [],
-      allowHosts: ['chatgpt.com'],
+      // localhost is allowed by name, so that the private address itself is what gets refused.
+      allowHosts: ['chatgpt.com', 'localhost'],
       timeoutMs: 60_000,
     });
     if (launch.status === 'unavailable') {
@@ -64,7 +71,16 @@ export async function runSandboxCheck(
     }
     const { stdout, stderr, done } = launch.process;
     const [out, err] = await Promise.all([text(stdout), text(stderr), done]);
-    let seen: { visible: string[]; direct: string; allowed: string; refused: string };
+    let seen: {
+      visible: string[];
+      direct: string;
+      allowed: string;
+      refused: string;
+      port: string;
+      method: string;
+      local: string;
+      processes: number;
+    };
     try {
       seen = JSON.parse(out) as typeof seen;
     } catch {
@@ -88,6 +104,14 @@ export async function runSandboxCheck(
       { name: 'AC4 no direct network', ok: seen.direct !== 'connected', detail: seen.direct },
       { name: 'AC5 allowed host tunnels', ok: seen.allowed === '200', detail: seen.allowed },
       { name: 'AC5 other host refused', ok: seen.refused === '403', detail: seen.refused },
+      { name: 'AC5 other port refused', ok: seen.port === '403', detail: seen.port },
+      { name: 'AC5 other method refused', ok: seen.method === '405', detail: seen.method },
+      { name: 'AC5 local address refused', ok: seen.local === '403', detail: seen.local },
+      {
+        name: 'AC1 host processes are absent',
+        ok: seen.processes <= 5,
+        detail: `${seen.processes} processes visible`,
+      },
     ];
   } finally {
     await rm(host, { recursive: true, force: true });
@@ -96,7 +120,8 @@ export async function runSandboxCheck(
 
 async function main(): Promise<void> {
   const home = homedir();
-  const jarvisHome = join(home, '.jarvis');
+  // The engine's own resolution, JARVIS_HOME included.
+  const jarvisHome = jarvisHomeDir();
   const config = new FileConfigProvider(join(jarvisHome, 'jarvis.config.json'));
   const limits = config.load().sandbox;
   config.close();

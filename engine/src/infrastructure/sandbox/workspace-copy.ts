@@ -21,8 +21,18 @@ const git = async (args: readonly string[]): Promise<string> => {
  */
 export async function copyWorkspace(worktree: string, destination: string): Promise<string> {
   const head = await git(['-C', worktree, 'rev-parse', 'HEAD']);
-  // --no-local copies only reachable objects and never hardlinks into the engine's clone.
-  await git(['clone', '--quiet', '--no-local', '--no-tags', '--template=', worktree, destination]);
+  // --no-local copies only reachable objects and never hardlinks into the engine's clone;
+  // --single-branch keeps the other tasks' branches, which the clone shares, out of the copy.
+  await git([
+    'clone',
+    '--quiet',
+    '--no-local',
+    '--single-branch',
+    '--no-tags',
+    '--template=',
+    worktree,
+    destination,
+  ]);
   await git(['-C', destination, 'checkout', '--quiet', '--detach', head]);
   await git(['-C', destination, 'remote', 'remove', 'origin']);
   return head;

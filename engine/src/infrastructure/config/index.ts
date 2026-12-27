@@ -1,6 +1,7 @@
 export { StartupError } from './startup-error.js';
 export {
   loadEnv,
+  jarvisHomeDir,
   assertSubscriptionOnly,
   FORBIDDEN_BILLING_VARS,
   type JarvisEnv,

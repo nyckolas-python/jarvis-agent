@@ -26,6 +26,11 @@ describe('sandbox arguments', () => {
     ['SSH_AUTH_SOCK', '/x'],
     ['REMOTE', 'ghp_abcdefghijklmnop1234'],
     ['REMOTE', 'https://user:pass@github.com/a/b'],
+    ['REMOTE', 'https://sometoken@github.com/a/b'],
+    ['OPENAI_KEY', 'x'],
+    ['AUTH', 'sk-ant-abcdefghijklmnop1234'],
+    ['AUTH', 'AIzaabcdefghijklmnopqrstuvwxyz012345'],
+    ['AUTH', 'glpat-abcdefghijklmnop1234'],
   ])('refuses the variable %s=%s', (name, value) => {
     expect(() => assertNoSecrets({ [name]: value })).toThrow(name);
   });
