@@ -1,4 +1,6 @@
 import { repoSlug } from './domain/index.js';
+import type { ModelProviders } from './application/ports/model-provider.js';
+import { ClaudeModelProvider } from './infrastructure/claude/claude-model-provider.js';
 import { baseBranchOf } from '@jarvis/shared';
 import { BitbucketCodeHost } from './infrastructure/bitbucket/bitbucket-code-host.js';
 import { secretsOf, type BitbucketCredentials } from './infrastructure/bitbucket/credentials.js';
@@ -175,6 +177,7 @@ const unconfiguredBitbucket = unconfiguredHost(
 const unconfiguredBranchPublisher: BranchPublisher = {
   headSha: () => Promise.reject(notConfigured()),
   status: () => Promise.reject(notConfigured()),
+  diff: () => Promise.reject(notConfigured()),
   baseFile: () => Promise.resolve(null),
   mergeBase: () => Promise.reject(notConfigured()),
   withBaseCheckout: () => Promise.reject(notConfigured()),
@@ -330,6 +333,16 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     },
   });
 
+  const providers: ModelProviders = {
+    claude: new ClaudeModelProvider({
+      binary: config.engine.claudeBinary,
+      envSource: options.env,
+      agentDir: AGENT_DIR,
+      attachmentsDir: home.attachmentsDir,
+      redact,
+    }),
+  };
+
   const configStatus: ConfigStatus = {
     path: () => home.configFile,
     loadedAt: () => provider.loadedAt(),
@@ -427,6 +440,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     hostConfigured: options.codeHost !== undefined || hasToken,
     repos: repoResolver,
     runner,
+    providers,
     profile: new FileProfileStore(home.userFile, {
       backupsKept: () => provider.current().memory.backupsKept,
     }),

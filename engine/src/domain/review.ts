@@ -4,6 +4,7 @@ import type {
   FindingStatus,
   ProviderName,
   ReviewRole,
+  ReviewerAnswer,
   TokenUsage,
 } from '@jarvis/shared';
 import type { IsoTime } from './time.js';
@@ -60,3 +61,127 @@ export interface ReviewFinding {
 
 export const findingId = (seq: number): string => `F-${seq}`;
 export const findingSeq = (id: string): number => Number(id.slice(2));
+
+export interface RoleAnswer {
+  readonly role: ReviewRole;
+  readonly provider: ProviderName;
+  readonly model: string;
+  readonly answer: ReviewerAnswer;
+}
+
+/**
+ * Why the conclusions of an answer are unusable, or null. A reviewer owes exactly one per open
+ * finding; a duplicate names an open finding with a lower number, so no two can close each other.
+ */
+export function checkConclusions(
+  answer: ReviewerAnswer,
+  openIds: readonly string[],
+): string | null {
+  const missing = new Set(openIds);
+  for (const { id, conclusion, duplicateOf } of answer.conclusions) {
+    if (!missing.delete(id)) return `${id} is not an open finding, or has two conclusions`;
+    if (conclusion !== 'duplicate_of') continue;
+    if (
+      duplicateOf === null ||
+      !openIds.includes(duplicateOf) ||
+      findingSeq(duplicateOf) >= findingSeq(id)
+    ) {
+      return `${id}: duplicateOf must name an earlier open finding, got ${duplicateOf}`;
+    }
+  }
+  return missing.size === 0 ? null : `no conclusion for ${[...missing].join(', ')}`;
+}
+
+const SEVERITY_RANK: Readonly<Record<FindingSeverity, number>> = {
+  consider: 0,
+  should: 1,
+  must: 2,
+};
+
+const worst = (a: FindingSeverity, b: FindingSeverity): FindingSeverity =>
+  SEVERITY_RANK[b] > SEVERITY_RANK[a] ? b : a;
+
+/** What the conclusions of one round make of a finding that was open before it. */
+function concluded(
+  finding: ReviewFinding,
+  answers: readonly RoleAnswer[],
+  number: number,
+): ReviewFinding {
+  const said = answers.flatMap(({ answer }) =>
+    answer.conclusions.filter((c) => c.id === finding.id),
+  );
+  if (said.length === 0 || said.some((c) => c.conclusion === 'still_present')) {
+    return { ...finding, lastRound: number };
+  }
+  const duplicate = said.find((c) => c.conclusion === 'duplicate_of');
+  if (duplicate !== undefined) {
+    return { ...finding, status: 'duplicate', duplicateOf: duplicate.duplicateOf };
+  }
+  const status = said.some((c) => c.conclusion === 'fixed') ? 'fixed' : 'disputed';
+  return { ...finding, status };
+}
+
+const samePlace = (a: ReviewFinding, b: ReviewerAnswer['findings'][number]): boolean =>
+  a.file === b.file &&
+  a.category === b.category &&
+  a.startLine <= b.endLine &&
+  b.startLine <= a.endLine;
+
+/**
+ * The register after a closed round: every finding of the task, by number. A report at the place of
+ * a known finding (same file and category, overlapping lines) keeps its id. There is no fuzzy
+ * matching on the text.
+ */
+export function applyRound(input: {
+  readonly taskId: string;
+  readonly number: number;
+  readonly existing: readonly ReviewFinding[];
+  readonly answers: readonly RoleAnswer[];
+}): ReviewFinding[] {
+  const { taskId, number, existing, answers } = input;
+  const before = new Map(existing.map((f) => [f.id, f]));
+  const findings = existing.map((f) => (f.status === 'open' ? concluded(f, answers, number) : f));
+  let seq = Math.max(0, ...existing.map((f) => findingSeq(f.id)));
+
+  for (const { role, provider, model, answer } of answers) {
+    for (const reported of answer.findings) {
+      let at = findings.findIndex((f) => samePlace(f, reported));
+      // A duplicate stands for the finding it duplicates.
+      const duplicateOf = findings[at]?.duplicateOf;
+      if (duplicateOf) at = findings.findIndex((f) => f.id === duplicateOf);
+      const known = findings[at];
+      if (known === undefined) {
+        seq += 1;
+        findings.push({
+          ...reported,
+          id: findingId(seq),
+          taskId,
+          role,
+          provider,
+          model,
+          status: 'open',
+          firstRound: number,
+          lastRound: number,
+          reopened: false,
+          duplicateOf: null,
+        });
+        continue;
+      }
+      findings[at] = {
+        ...known,
+        severity: worst(known.severity, reported.severity),
+        status: 'open',
+        lastRound: number,
+        reopened: known.reopened || before.get(known.id)?.status === 'fixed',
+        duplicateOf: null,
+      };
+    }
+  }
+  return findings;
+}
+
+export const openMusts = (findings: readonly ReviewFinding[]): ReviewFinding[] =>
+  findings.filter((f) => f.status === 'open' && f.severity === 'must');
+
+export const verdictOf = (findings: readonly ReviewFinding[]): ReviewVerdict =>
+  openMusts(findings).length === 0 ? 'pass' : 'fail';

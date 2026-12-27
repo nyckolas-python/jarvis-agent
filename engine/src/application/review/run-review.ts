@@ -1,0 +1,330 @@
+import {
+  baseBranchOf,
+  REVIEW_ROLES,
+  ReviewerAnswerSchema,
+  type JarvisConfig,
+  type ReviewRole,
+  type TokenUsage,
+} from '@jarvis/shared';
+import { z } from 'zod';
+import {
+  applyRound,
+  checkConclusions,
+  openMusts,
+  repoSlug,
+  verdictOf,
+  type ReviewFinding,
+  type ReviewRound,
+  type ReviewVerdict,
+  type RoleAnswer,
+  type Task,
+} from '../../domain/index.js';
+import { ForbiddenError } from '../errors.js';
+import type { ArtifactStore } from '../ports/artifact-store.js';
+import type { BranchPublisher } from '../ports/branch-publisher.js';
+import type { ConfigProvider } from '../ports/config-provider.js';
+import type { ModelFailure, ModelProvider, ModelProviders } from '../ports/model-provider.js';
+import type { RecurringFinding } from '../ports/review-repository.js';
+import type { WorktreeManager } from '../ports/worktree-manager.js';
+import type { RunIdentity } from '../run-identity.js';
+import type { TaskDeps } from '../tasks/deps.js';
+import { loadWorkerTask } from '../tasks/guards.js';
+import { worktreeFor } from '../tasks/worktree-for.js';
+import { transact } from '../transaction.js';
+import { reviewerPrompt } from './reviewer-prompt.js';
+
+export const REVIEW_TIMEOUT_MS = 15 * 60_000;
+const RECURRING_LIMIT = 10;
+
+export interface RunReviewDeps extends TaskDeps {
+  readonly config: ConfigProvider;
+  readonly worktrees: WorktreeManager;
+  readonly branchPublisher: BranchPublisher;
+  readonly artifacts: ArtifactStore;
+  readonly providers: ModelProviders;
+}
+
+export interface ReviewerFailure {
+  readonly role: ReviewRole;
+  readonly provider: string;
+  readonly reason: ModelFailure;
+  readonly detail: string;
+  readonly resetsAt?: string;
+}
+
+export type RunReviewResult =
+  | {
+      readonly ok: false;
+      readonly reason:
+        | 'not_configured'
+        | 'wrong_stage'
+        | 'already_running'
+        | 'dirty_tree'
+        | 'no_commits'
+        | 'rounds_exhausted';
+      readonly detail: string;
+    }
+  | {
+      readonly ok: true;
+      readonly round: number;
+      /** False: a reviewer gave no valid answer; the round does not count and has no verdict. */
+      readonly complete: boolean;
+      readonly verdict: ReviewVerdict | null;
+      readonly headSha: string;
+      readonly findings: readonly ReviewFinding[];
+      readonly failures: readonly ReviewerFailure[];
+      readonly recurring: readonly RecurringFinding[];
+      readonly roundsLeft: number;
+    };
+
+type Outcome = { readonly tokens: TokenUsage } & (
+  | { readonly ok: true; readonly answer: RoleAnswer }
+  | { readonly ok: false; readonly failure: ReviewerFailure }
+);
+
+const NO_TOKENS: TokenUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+
+const add = (a: TokenUsage, b: TokenUsage | null): TokenUsage =>
+  b === null
+    ? a
+    : {
+        input: a.input + b.input,
+        output: a.output + b.output,
+        cacheRead: a.cacheRead + b.cacheRead,
+        cacheWrite: a.cacheWrite + b.cacheWrite,
+      };
+
+/** One repeat for an answer out of format, a timeout or an outage; none for a login or a quota. */
+const RETRIED: ReadonlySet<ModelFailure> = new Set(['malformed', 'timeout', 'unavailable']);
+
+/**
+ * ADR-0037: one cross-review round. The engine starts both reviewers on the worktree's HEAD,
+ * validates what they answer and keeps the register; the worker only reads the result.
+ */
+export class RunReview {
+  private readonly running = new Set<string>();
+
+  constructor(private readonly deps: RunReviewDeps) {}
+
+  async execute(identity: RunIdentity): Promise<RunReviewResult> {
+    const taskId = identity.taskId;
+    if (taskId === undefined || identity.role !== 'worker') {
+      throw new ForbiddenError('this tool is only available to a worker run of a task');
+    }
+    if (this.running.has(taskId)) {
+      return refuse('already_running', 'A review of this task is running; wait for it.');
+    }
+    this.running.add(taskId);
+    try {
+      return await this.run(identity);
+    } finally {
+      this.running.delete(taskId);
+    }
+  }
+
+  private async run(identity: RunIdentity): Promise<RunReviewResult> {
+    const { deps } = this;
+    const config: JarvisConfig = deps.config.current();
+    const review = config.review;
+    if (review === undefined) {
+      return refuse(
+        'not_configured',
+        'There is no `review` section in the config: use the reviewer subagent as usual.',
+      );
+    }
+    const task = await transact(deps, (tx) => loadWorkerTask(tx, identity));
+    if (task.kind !== 'build') {
+      return refuse('wrong_stage', 'run_review works on a build task only.');
+    }
+
+    await worktreeFor(deps.worktrees, task);
+    const base = baseOf(config, task);
+    const status = await deps.branchPublisher.status(task.id, base);
+    if (status.dirtyFiles.length > 0) {
+      return refuse('dirty_tree', 'Commit the changes first: reviewers judge a commit.');
+    }
+    if (status.commitsAhead === 0) {
+      return refuse('no_commits', 'There is nothing to review beyond the base branch.');
+    }
+
+    const { rounds, findings } = await transact(deps, async (tx) => ({
+      rounds: await tx.reviews.listRounds(task.id),
+      findings: await tx.reviews.listFindings(task.id),
+    }));
+    const closed = rounds.filter((r) => r.status === 'closed').length;
+    const max = config.limits.reviewRounds;
+    if (closed >= max) {
+      const musts = openMusts(findings).map((f) => f.id);
+      return refuse(
+        'rounds_exhausted',
+        `All ${max} review rounds are used. Open must findings: ${musts.join(', ') || 'none'}. Call open_pr.`,
+      );
+    }
+
+    const headSha = await deps.branchPublisher.headSha(task.id);
+    const worktree = await worktreeFor(deps.worktrees, task);
+    const spec = (await deps.artifacts.read(task.id, 'spec.md')).content;
+    const diff = await deps.branchPublisher.diff(task.id, base);
+    const open = findings.filter((f) => f.status === 'open');
+    const openIds = open.map((f) => f.id);
+    const startedAt = deps.clock.now();
+
+    const outcomes = await Promise.all(
+      REVIEW_ROLES.map((role) =>
+        this.ask({
+          role,
+          ...review[role],
+          cwd: worktree.path,
+          prompt: reviewerPrompt({ role, spec, diff, open }),
+          openIds,
+        }),
+      ),
+    );
+
+    const failures = outcomes.flatMap((o) => (o.ok ? [] : [o.failure]));
+    const answers = outcomes.flatMap((o) => (o.ok ? [o.answer] : []));
+    // Both must have judged the commit that is still there.
+    const complete =
+      failures.length === 0 && (await deps.branchPublisher.headSha(task.id)) === headSha;
+    const number = closed + 1;
+    const next = complete
+      ? applyRound({ taskId: task.id, number, existing: findings, answers })
+      : [...findings];
+    const verdict = complete ? verdictOf(next) : null;
+    const round: ReviewRound = {
+      id: `${task.id}:${rounds.length + 1}`,
+      taskId: task.id,
+      number,
+      headSha,
+      status: complete ? 'closed' : 'incomplete',
+      verdict,
+      reviewers: REVIEW_ROLES.map((role) => ({
+        role,
+        ...review[role],
+        outcome: failures.find((f) => f.role === role)?.reason ?? 'ok',
+      })),
+      tokens: outcomes.reduce((sum, o) => add(sum, o.tokens), NO_TOKENS),
+      startedAt,
+    };
+
+    const recurring = await transact(deps, async (tx, outbox) => {
+      await tx.reviews.addRound(round);
+      if (complete) await tx.reviews.saveFindings(next);
+      await deps.writer.note(tx, task.id, 'review_round', 'system', {
+        number,
+        status: round.status,
+        verdict,
+        headSha,
+      });
+      for (const failure of failures) {
+        const text = ownerNotice(task.id, failure);
+        if (text === null) continue;
+        await deps.messages.post(tx, outbox, {
+          threadId: task.threadId,
+          taskId: task.id,
+          kind: 'system',
+          body: { text },
+        });
+      }
+      return tx.reviews.recurring(task.id, RECURRING_LIMIT);
+    });
+
+    return {
+      ok: true,
+      round: number,
+      complete,
+      verdict,
+      headSha,
+      findings: next,
+      failures,
+      recurring,
+      roundsLeft: max - closed - (complete ? 1 : 0),
+    };
+  }
+
+  /** One reviewer, with its one repeat. */
+  private async ask(input: {
+    readonly role: ReviewRole;
+    readonly provider: 'claude' | 'codex' | 'agy';
+    readonly model: string;
+    readonly cwd: string;
+    readonly prompt: string;
+    readonly openIds: readonly string[];
+  }): Promise<Outcome> {
+    const { role, provider, model, cwd, prompt, openIds } = input;
+    const adapter: ModelProvider | undefined = this.deps.providers[provider];
+    let tokens = NO_TOKENS;
+    let failure: ReviewerFailure = {
+      role,
+      provider,
+      reason: 'unavailable',
+      detail: `the provider ${provider} is not available in this engine`,
+    };
+    if (adapter === undefined) return { ok: false, tokens, failure };
+
+    const jsonSchema = z.toJSONSchema(ReviewerAnswerSchema, { io: 'input' });
+    let correction = '';
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const result = await adapter.run({
+        cwd,
+        prompt: prompt + correction,
+        jsonSchema,
+        model,
+        timeoutMs: REVIEW_TIMEOUT_MS,
+      });
+      tokens = add(tokens, result.tokens);
+      if (result.status === 'ok') {
+        const parsed = ReviewerAnswerSchema.safeParse(result.output);
+        const problem = parsed.success
+          ? checkConclusions(parsed.data, openIds)
+          : z.prettifyError(parsed.error).slice(0, 1000);
+        if (parsed.success && problem === null) {
+          return { ok: true, tokens, answer: { role, provider, model, answer: parsed.data } };
+        }
+        failure = { role, provider, reason: 'malformed', detail: problem ?? 'unreadable answer' };
+      } else {
+        const { status, detail, resetsAt } = result;
+        failure = {
+          role,
+          provider,
+          reason: status,
+          detail,
+          ...(resetsAt === undefined ? {} : { resetsAt }),
+        };
+      }
+      if (!RETRIED.has(failure.reason)) break;
+      correction =
+        failure.reason === 'malformed'
+          ? `\n\nYour previous answer was rejected: ${failure.detail}`
+          : '';
+    }
+    return { ok: false, tokens, failure };
+  }
+}
+
+const refuse = (
+  reason: Extract<RunReviewResult, { ok: false }>['reason'],
+  detail: string,
+): RunReviewResult => ({ ok: false, reason, detail });
+
+const baseOf = (config: JarvisConfig, task: Task): string =>
+  baseBranchOf(config, task.targetRepo ? repoSlug(task.targetRepo) : null);
+
+const LOGIN: Readonly<Record<string, string>> = {
+  claude: 'claude /login',
+  codex: 'codex login',
+  agy: 'agy login',
+};
+
+/** What the owner can act on; other failures are the worker's to report. */
+function ownerNotice(taskId: string, failure: ReviewerFailure): string | null {
+  const who = `${taskId}: the ${failure.role} reviewer (${failure.provider})`;
+  if (failure.reason === 'not_logged_in') {
+    return `${who} is not logged in. Run \`${LOGIN[failure.provider]}\` on the engine's machine.`;
+  }
+  if (failure.reason === 'quota') {
+    const when = failure.resetsAt === undefined ? '' : ` It resets at ${failure.resetsAt}.`;
+    return `${who} has used up its limit.${when} Wait, or change \`review.${failure.role}\` in the config.`;
+  }
+  return null;
+}

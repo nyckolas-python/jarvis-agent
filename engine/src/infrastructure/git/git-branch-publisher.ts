@@ -87,6 +87,11 @@ export class GitBranchPublisher implements BranchPublisher {
     return (await this.read(taskId, ['rev-parse', 'HEAD'])).trim();
   }
 
+  async diff(taskId: string, baseBranch?: string): Promise<string> {
+    const base = await this.baseRef(taskId, baseBranch);
+    return this.read(taskId, ['diff', '--no-ext-diff', '--no-textconv', `${base}...HEAD`, '--']);
+  }
+
   async status(taskId: string, baseBranch?: string): Promise<BranchStatus> {
     const base = await this.baseRef(taskId, baseBranch);
     const [porcelain, ahead, changed] = await Promise.all([
