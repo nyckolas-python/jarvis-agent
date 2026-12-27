@@ -181,6 +181,12 @@ export const toolInputSchemas = {
   post_update: z.strictObject({ text: z.string().min(1) }),
 
   /**
+   * ADR-0037: the engine runs both reviewers on the worktree's HEAD and returns the findings
+   * register. It takes no arguments: the task, the diff and the providers are the engine's.
+   */
+  run_review: z.strictObject({}),
+
+  /**
    * ADR-0021: a new agent entry in the task's repository. Needs one to five citations — the
    * scope, the time and the counters are the engine's, never the model's.
    */
@@ -282,6 +288,7 @@ export const toolsByRole = {
     'propose_checks',
     'open_pr',
     'pr_status',
+    'run_review',
     'log_note',
     'post_update',
     'start_dev_server',

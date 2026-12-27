@@ -8,15 +8,19 @@ import {
 } from '@jarvis/shared';
 import {
   budgetTokens,
+  findingSeq,
   isActive,
   isAnswered,
   isCard,
   type Message,
+  type ReviewFinding,
+  type ReviewRound,
   type Run,
   type SubscriptionLimits,
   type Task,
 } from '../../domain/index.js';
 import type { RunEventBody } from '../ports/agent-runner.js';
+import type { ReviewRepository } from '../ports/review-repository.js';
 import type {
   RunTotals,
   UsageAggregate,
@@ -72,6 +76,8 @@ class InMemoryThreadRepository implements ThreadRepository {
     for (const [id, s] of t.sessions) if (s.threadId === threadId) t.sessions.delete(id);
     for (const id of taskIds) t.watches.delete(id);
     t.journal = t.journal.filter((e) => !taskIds.has(e.taskId));
+    t.reviewRounds = t.reviewRounds.filter((r) => !taskIds.has(r.taskId));
+    t.reviewFindings = t.reviewFindings.filter((f) => !taskIds.has(f.taskId));
     for (const [id, m] of t.messages) if (m.threadId === threadId) t.messages.delete(id);
     for (const id of taskIds) t.tasks.delete(id);
     t.threads.delete(threadId);
@@ -220,11 +226,23 @@ class InMemoryRunRepository implements RunRepository {
         tokens: known.tokens + input + output + cacheWrite + cacheRead,
       });
     }
+    for (const round of this.db.tables.reviewRounds) {
+      const known = totals.get(round.taskId);
+      if (known === undefined) continue;
+      const { input, output, cacheWrite, cacheRead } = round.tokens;
+      totals.set(round.taskId, {
+        ...known,
+        tokens: known.tokens + input + output + cacheWrite + cacheRead,
+      });
+    }
     return totals;
   };
   tokensSince = async (since: string) =>
-    [...this.db.tables.runs.values()]
-      .filter((r) => r.startedAt >= since)
+    [
+      ...[...this.db.tables.runs.values()].map((r) => ({ at: r.startedAt, usage: r.usage })),
+      ...this.db.tables.reviewRounds.map((r) => ({ at: r.startedAt, usage: r.tokens })),
+    ]
+      .filter((r) => r.at >= since)
       .reduce((sum, r) => sum + budgetTokens(r.usage), 0);
   usageSince = async (since: string): Promise<UsageBreakdown> => {
     const byRole = Object.fromEntries(ROLES.map((role) => [role, 0])) as Record<Role, number>;
@@ -453,6 +471,48 @@ class InMemorySubscriptionLimitsRepository implements SubscriptionLimitsReposito
   get = async () => this.db.tables.subscriptionLimits;
 }
 
+class InMemoryReviewRepository implements ReviewRepository {
+  constructor(private readonly db: InMemoryDatabase) {}
+
+  addRound = async (round: ReviewRound) => {
+    this.db.tables.reviewRounds.push(round);
+  };
+  listRounds = async (taskId: string) =>
+    this.db.tables.reviewRounds.filter((r) => r.taskId === taskId);
+  listFindings = async (taskId: string) =>
+    this.db.tables.reviewFindings
+      .filter((f) => f.taskId === taskId)
+      .sort((a, b) => findingSeq(a.id) - findingSeq(b.id));
+  saveFindings = async (findings: readonly ReviewFinding[]) => {
+    const key = (f: ReviewFinding) => `${f.taskId} ${f.id}`;
+    const all = new Map(this.db.tables.reviewFindings.map((f) => [key(f), f]));
+    for (const finding of findings) all.set(key(finding), finding);
+    this.db.tables.reviewFindings = [...all.values()];
+  };
+  recurring = async (taskId: string, limit: number) => {
+    const repoKey = (id: string) => {
+      const repo = this.db.tables.tasks.get(id)?.targetRepo;
+      return repo === undefined || repo === null ? '' : JSON.stringify(repo);
+    };
+    const own = repoKey(taskId);
+    const seen = new Map<string, { finding: ReviewFinding; tasks: Set<string> }>();
+    for (const finding of this.db.tables.reviewFindings) {
+      if (finding.taskId === taskId || repoKey(finding.taskId) !== own) continue;
+      const key = `${finding.category} ${finding.file}`;
+      const known = seen.get(key) ?? { finding, tasks: new Set<string>() };
+      known.tasks.add(finding.taskId);
+      seen.set(key, known);
+    }
+    return [...seen.values()]
+      .map(({ finding: { category, file }, tasks }) => ({ category, file, tasks: tasks.size }))
+      .sort(
+        (a, b) =>
+          b.tasks - a.tasks || a.category.localeCompare(b.category) || a.file.localeCompare(b.file),
+      )
+      .slice(0, limit);
+  };
+}
+
 export function inMemoryRepositories(db: InMemoryDatabase): Repositories {
   return {
     threads: new InMemoryThreadRepository(db),
@@ -461,6 +521,7 @@ export function inMemoryRepositories(db: InMemoryDatabase): Repositories {
     journal: new InMemoryJournalRepository(db),
     sessions: new InMemorySessionRepository(db),
     runs: new InMemoryRunRepository(db),
+    reviews: new InMemoryReviewRepository(db),
     permissions: new InMemoryPermissionRepository(db),
     watches: new InMemoryWatchRepository(db),
     budgetResets: new InMemoryBudgetResetRepository(db),

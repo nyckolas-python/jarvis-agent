@@ -25,7 +25,7 @@ import {
 } from '../../application/ports/run-repository.js';
 import { CACHE_READ_BUDGET_WEIGHT, type IsoTime, type Run } from '../../domain/index.js';
 import type { Executor } from './client.js';
-import { runEvents, runs } from './schema.js';
+import { reviewRounds, runEvents, runs } from './schema.js';
 import { toDate, toDateOrNull, toIso, toIsoOrNull } from './time.js';
 
 type Row = typeof runs.$inferSelect;
@@ -283,6 +283,17 @@ export class PgRunRepository implements RunRepository {
     for (const { taskId, runCount, costUsd, tokens } of rows) {
       if (taskId !== null) totals.set(taskId, { runCount, costUsd, tokens });
     }
+    const reviewed = await this.db
+      .select({
+        taskId: reviewRounds.taskId,
+        tokens: sql<number>`sum(${reviewRounds.tokensInput} + ${reviewRounds.tokensOutput} + ${reviewRounds.tokensCacheWrite} + ${reviewRounds.tokensCacheRead})::float8`,
+      })
+      .from(reviewRounds)
+      .groupBy(reviewRounds.taskId);
+    for (const { taskId, tokens } of reviewed) {
+      const known = totals.get(taskId);
+      if (known !== undefined) totals.set(taskId, { ...known, tokens: known.tokens + tokens });
+    }
     return totals;
   }
 
@@ -402,7 +413,13 @@ export class PgRunRepository implements RunRepository {
       })
       .from(runs)
       .where(gte(runs.startedAt, toDate(since)));
-    return row?.total ?? 0;
+    const [review] = await this.db
+      .select({
+        total: sql<number>`coalesce(sum(${reviewRounds.tokensInput} + ${reviewRounds.tokensOutput} + ${reviewRounds.tokensCacheWrite} + ${reviewRounds.tokensCacheRead} * ${CACHE_READ_BUDGET_WEIGHT}::float8), 0)::float8`,
+      })
+      .from(reviewRounds)
+      .where(gte(reviewRounds.startedAt, toDate(since)));
+    return (row?.total ?? 0) + (review?.total ?? 0);
   }
 
   async lastEvent(runId: string): Promise<RunEvent | null> {

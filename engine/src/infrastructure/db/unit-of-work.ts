@@ -7,6 +7,7 @@ import { PgBudgetResetRepository } from './budget-reset-repository.js';
 import { PgJournalRepository } from './journal-repository.js';
 import { PgMessageRepository } from './message-repository.js';
 import { PgPermissionRepository } from './permission-repository.js';
+import { PgReviewRepository } from './review-repository.js';
 import { PgRunRepository } from './run-repository.js';
 import { PgSessionRepository } from './session-repository.js';
 import { PgTaskRepository } from './task-repository.js';
@@ -22,6 +23,7 @@ export function createRepositories(db: Executor): Repositories {
     journal: new PgJournalRepository(db),
     sessions: new PgSessionRepository(db),
     runs: new PgRunRepository(db),
+    reviews: new PgReviewRepository(db),
     permissions: new PgPermissionRepository(db),
     watches: new PgWatchRepository(db),
     budgetResets: new PgBudgetResetRepository(db),

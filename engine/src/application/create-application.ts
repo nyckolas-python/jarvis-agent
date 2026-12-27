@@ -1,4 +1,6 @@
 import { HandleCodeHostChange } from './code-host/handle-code-host-change.js';
+import type { ModelProviders } from './ports/model-provider.js';
+import { RunReview } from './review/run-review.js';
 import { GetPrStatus } from './code-host/get-pr-status.js';
 import { PollPullRequests } from './code-host/poll-pull-requests.js';
 import { ListTasks } from './conversation/list-tasks.js';
@@ -129,6 +131,8 @@ export interface ApplicationPorts extends Omit<Notifiers, 'runs'> {
   readonly checkRunner: CheckRunner;
   /** ADR-0022: the engine's own git; pushes a task's branch. */
   readonly branchPublisher: BranchPublisher;
+  /** ADR-0037: the reviewers' models; left out, `run_review` reports them unavailable. */
+  readonly providers?: ModelProviders;
   /**
    * ADR-0022: false when the engine has no GitHub token, so `open_pr` answers `host_unconfigured`
    * before it runs anything. Left out (true) in tests.
@@ -181,6 +185,7 @@ export interface Application {
   readonly postUpdate: PostUpdate;
   /** ADR-0022: the engine runs the checks, pushes the branch and opens the draft PR. */
   readonly openPr: OpenPr;
+  readonly runReview: RunReview;
   readonly proposeChecks: ProposeChecks;
   readonly getPrStatus: GetPrStatus;
   readonly cancelTask: CancelTask;
@@ -357,6 +362,15 @@ export function createApplication(ports: ApplicationPorts): Application {
     reportStage: new ReportStage(deps),
     logNote: new LogNote(deps),
     postUpdate: new PostUpdate(deps),
+    runReview: new RunReview({
+      ...deps,
+      config,
+      worktrees,
+      branchPublisher: ports.branchPublisher,
+      artifacts,
+      providers: ports.providers ?? {},
+      liveRuns,
+    }),
     openPr: new OpenPr({
       ...deps,
       config,

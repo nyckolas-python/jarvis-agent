@@ -4,7 +4,9 @@ import {
   JarvisConfigSchema,
   RETIRED_CONFIG_KEYS,
   dropRetiredConfigKeys,
-  formatConfigError, baseBranchOf } from './config.js';
+  formatConfigError,
+  baseBranchOf,
+} from './config.js';
 
 describe('jarvis.config.example.json', () => {
   it('parses against the schema and names the remote, not a URL', () => {
@@ -241,7 +243,30 @@ describe('repos.baseBranches', () => {
   it.each(['', '-x', '/a', 'a/', 'a b', 'a..b', 'a:b', 'a//b', '+a b', 'x.lock', '.hidden'])(
     'refuses the branch name %j',
     (branch) => {
-      expect(() => parse({ allow: ['acme/shop'], baseBranches: { 'acme/shop': branch } })).toThrow();
+      expect(() =>
+        parse({ allow: ['acme/shop'], baseBranches: { 'acme/shop': branch } }),
+      ).toThrow();
     },
   );
+});
+
+describe('review block (ADR-0037)', () => {
+  const review = (value: unknown) => JarvisConfigSchema.shape.review.safeParse(value);
+
+  it('is absent by default', () => {
+    expect(review(undefined)).toEqual({ success: true, data: undefined });
+  });
+
+  it('fills both slots with claude', () => {
+    expect(review({}).data).toEqual({
+      spec: { provider: 'claude', model: 'opus' },
+      bugs: { provider: 'claude', model: 'opus' },
+    });
+  });
+
+  it.each(['codex', 'agy'])('refuses the %s provider with the reason', (provider) => {
+    const result = review({ bugs: { provider } });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toContain('sandbox');
+  });
 });

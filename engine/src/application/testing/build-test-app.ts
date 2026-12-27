@@ -1,4 +1,5 @@
 import type { SubscriptionPlan, TaskStage, TaskKind } from '@jarvis/shared';
+import type { ModelProviders } from '../ports/model-provider.js';
 import {
   attachPullRequest,
   createTask,
@@ -155,6 +156,8 @@ export interface TestAppOptions {
   readonly subscriptionPlan?: SubscriptionPlan | null;
   /** Masks secrets in text that leaves the machine (a pull-request comment). Default: none. */
   readonly redact?: (text: string) => string;
+  /** ADR-0037: the reviewers' models; none when left out. */
+  readonly providers?: ModelProviders;
   /** ADR-0032: use this store (the file adapter in an HTTP test) instead of the in-memory one. */
   readonly attachmentStore?: AttachmentStore;
 }
@@ -201,6 +204,7 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
     codeHost,
     checkRunner,
     branchPublisher,
+    ...(options.providers === undefined ? {} : { providers: options.providers }),
     owner,
     events,
     runner,

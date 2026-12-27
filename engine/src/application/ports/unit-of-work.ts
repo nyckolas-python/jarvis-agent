@@ -2,6 +2,7 @@ import type { BudgetResetRepository } from './budget-reset-repository.js';
 import type { JournalRepository } from './journal-repository.js';
 import type { MessageRepository } from './message-repository.js';
 import type { PermissionRepository } from './permission-repository.js';
+import type { ReviewRepository } from './review-repository.js';
 import type { RunRepository } from './run-repository.js';
 import type { SessionRepository } from './session-repository.js';
 import type { SubscriptionLimitsRepository } from './subscription-limits-repository.js';
@@ -16,6 +17,7 @@ export interface Repositories {
   readonly journal: JournalRepository;
   readonly sessions: SessionRepository;
   readonly runs: RunRepository;
+  readonly reviews: ReviewRepository;
   readonly permissions: PermissionRepository;
   readonly watches: WatchRepository;
   readonly budgetResets: BudgetResetRepository;

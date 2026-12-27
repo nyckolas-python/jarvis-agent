@@ -13,6 +13,14 @@ its bullet in that commit. Nothing is written after a deploy: the commit the ser
 or the operator and ends with the PR number or the short sha. Docs-only and test-only commits are left out
 unless they change how people work.
 
+## 2026-12-27
+
+- **Added:** optional cross-review run by the engine: with a `review` section in the config
+  (`{"spec": {"model": "opus"}, "bugs": {"model": "sonnet"}}`) two read-only reviewers check each build task,
+  findings keep one id across rounds, and the first pull request waits for a passed round or for
+  `limits.reviewRounds`. Only the `claude` provider for now. Without the section nothing changes. Applies a
+  database migration (ADR-0037).
+
 ## 2026-12-25
 
 - **Changed:** new task branches are named `feat/<KEY>-<slug>` or `fix/<KEY>-<slug>` (no key: `feat/<slug>`);

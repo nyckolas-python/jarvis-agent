@@ -791,6 +791,12 @@ export class FakeBranchPublisher implements BranchPublisher {
     }
   }
 
+  diffText = 'diff --git a/a.ts b/a.ts';
+
+  async diff(): Promise<string> {
+    return this.diffText;
+  }
+
   async headSha(): Promise<string> {
     return this.sha;
   }

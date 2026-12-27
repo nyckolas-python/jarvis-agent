@@ -50,6 +50,8 @@ export interface BranchPublisher {
     readonly path: string;
     readonly base?: string;
   }): Promise<string | null>;
+  /** `git diff <base>...HEAD`: the change as text, for reviewers who cannot run git. */
+  diff(taskId: string, base?: string): Promise<string>;
   /** `git merge-base HEAD <base>` in the worktree: read-only, no network. */
   mergeBase(taskId: string, base?: string): Promise<string>;
   /**

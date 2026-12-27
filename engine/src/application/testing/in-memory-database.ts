@@ -2,6 +2,8 @@ import type { RunEvent } from '@jarvis/shared';
 import type {
   Message,
   PermissionRequest,
+  ReviewFinding,
+  ReviewRound,
   Run,
   SubscriptionLimits,
   Task,
@@ -25,6 +27,9 @@ export interface Tables {
   watches: Map<string, Watch>;
   /** Reset moments, oldest first. */
   budgetResets: string[];
+  /** Oldest first. */
+  reviewRounds: ReviewRound[];
+  reviewFindings: ReviewFinding[];
   subscriptionLimits: SubscriptionLimits | null;
 }
 
@@ -40,6 +45,8 @@ function emptyTables(): Tables {
     permissions: new Map(),
     watches: new Map(),
     budgetResets: [],
+    reviewRounds: [],
+    reviewFindings: [],
     subscriptionLimits: null,
   };
 }

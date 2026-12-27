@@ -271,6 +271,11 @@ From a security review of the 2026-11-10/11 changes (three High, five Medium, th
 
 ## Next
 
+- **Cross-review (ADR-0037).** Stage 1 (two `claude` reviewers, findings register, `open_pr` gate) is on
+  `feat/agent-providers-cross-model-review`; not deployed, not tried against a real CLI run, and the SQL
+  repository and migration are exercised only by CI. Next stages: the `codex` provider in a `bwrap` sandbox,
+  then `agy`, then repeated findings in the UI.
+
 0. **Set the real Postgres password** _(owner)_: generate (`openssl rand -base64 24`), store in Infisical
    (`POSTGRES_PASSWORD`, `DATABASE_URL`, `DATABASE_URL_TEST`) and mirror into `~/.jarvis/.env`; on every
    existing volume (laptop, rehearsal) run

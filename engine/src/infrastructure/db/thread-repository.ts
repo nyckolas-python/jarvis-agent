@@ -12,6 +12,8 @@ import {
   tasks,
   threads,
   watches,
+  reviewFindings,
+  reviewRounds,
 } from './schema.js';
 import { toDate, toIso } from './time.js';
 
@@ -67,15 +69,14 @@ export class PgThreadRepository implements ThreadRepository {
     // Its own transaction (a savepoint inside the caller's): the purge flag must cover every statement.
     await this.db.transaction(async (db) => {
       await db.execute(sql`select set_config('jarvis.purge_journals', 'on', true)`);
-      const taskIds = db
-        .select({ id: tasks.id })
-        .from(tasks)
-        .where(eq(tasks.threadId, threadId));
+      const taskIds = db.select({ id: tasks.id }).from(tasks).where(eq(tasks.threadId, threadId));
       const runIds = db.select({ id: runs.id }).from(runs).where(eq(runs.threadId, threadId));
       await db.delete(runEvents).where(inArray(runEvents.runId, runIds));
       await db.delete(permissionRequests).where(eq(permissionRequests.threadId, threadId));
       await db.delete(runs).where(eq(runs.threadId, threadId));
       await db.delete(sessions).where(eq(sessions.threadId, threadId));
+      await db.delete(reviewRounds).where(inArray(reviewRounds.taskId, taskIds));
+      await db.delete(reviewFindings).where(inArray(reviewFindings.taskId, taskIds));
       await db.delete(watches).where(inArray(watches.taskId, taskIds));
       await db.delete(taskEvents).where(inArray(taskEvents.taskId, taskIds));
       await db.delete(messages).where(eq(messages.threadId, threadId));

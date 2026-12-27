@@ -1,5 +1,8 @@
 import {
+  FindingSeveritySchema,
+  FindingStatusSchema,
   MessageKindSchema,
+  ReviewRoleSchema,
   ROLES,
   RunStatusSchema,
   StopReasonSchema,
@@ -8,7 +11,7 @@ import {
   TASK_STAGES,
   type ModelUsage,
 } from '@jarvis/shared';
-import type { SubscriptionWindow } from '../../domain/index.js';
+import type { ReviewerUse, SubscriptionWindow } from '../../domain/index.js';
 import { sql, type SQL } from 'drizzle-orm';
 import {
   bigint,
@@ -21,6 +24,7 @@ import {
   jsonb,
   pgSequence,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -259,6 +263,69 @@ export const budgetResets = pgTable('budget_resets', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   at: time('at').notNull(),
 });
+
+/** ADR-0037: one attempt at a cross-review round, closed or incomplete. */
+export const reviewRounds = pgTable(
+  'review_rounds',
+  {
+    id: text('id').primaryKey(),
+    ord: bigserial('ord', { mode: 'number' }).notNull(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id),
+    number: integer('number').notNull(),
+    headSha: text('head_sha').notNull(),
+    status: text('status').notNull(),
+    verdict: text('verdict'),
+    reviewers: jsonb('reviewers').$type<ReviewerUse[]>().notNull(),
+    tokensInput: bigint('tokens_input', { mode: 'number' }).notNull().default(0),
+    tokensOutput: bigint('tokens_output', { mode: 'number' }).notNull().default(0),
+    tokensCacheRead: bigint('tokens_cache_read', { mode: 'number' }).notNull().default(0),
+    tokensCacheWrite: bigint('tokens_cache_write', { mode: 'number' }).notNull().default(0),
+    startedAt: time('started_at').notNull(),
+  },
+  (t) => [
+    check('review_rounds_status_check', oneOf('status', ['closed', 'incomplete'])),
+    check(
+      'review_rounds_verdict_check',
+      sql`${t.verdict} is null or ${oneOf('verdict', ['pass', 'fail'])}`,
+    ),
+    index('review_rounds_task_idx').on(t.taskId),
+    index('review_rounds_started_at_idx').on(t.startedAt),
+  ],
+);
+
+/** ADR-0037: the findings register; `seq` is the `<n>` of `F-<n>` within the task. */
+export const reviewFindings = pgTable(
+  'review_findings',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id),
+    seq: integer('seq').notNull(),
+    role: text('role').notNull(),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    severity: text('severity').notNull(),
+    category: text('category').notNull(),
+    file: text('file').notNull(),
+    startLine: integer('start_line').notNull(),
+    endLine: integer('end_line').notNull(),
+    description: text('description').notNull(),
+    status: text('status').notNull(),
+    firstRound: integer('first_round').notNull(),
+    lastRound: integer('last_round').notNull(),
+    reopened: boolean('reopened').notNull().default(false),
+    duplicateOf: text('duplicate_of'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.seq] }),
+    check('review_findings_role_check', oneOf('role', ReviewRoleSchema.options)),
+    check('review_findings_severity_check', oneOf('severity', FindingSeveritySchema.options)),
+    check('review_findings_status_check', oneOf('status', FindingStatusSchema.options)),
+    index('review_findings_file_idx').on(t.category, t.file),
+  ],
+);
 
 /** The CLI's latest report of the subscription's limits: one row (`id` 1) that is overwritten. */
 export const subscriptionLimits = pgTable(
