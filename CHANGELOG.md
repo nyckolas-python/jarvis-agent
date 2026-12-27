@@ -15,6 +15,11 @@ unless they change how people work.
 
 ## 2026-12-27
 
+- **Added:** the composer has an «Executor» selector: the owner picks who executes a task before it is created.
+  Only providers with an execution adapter are offered (now `claude`); without a choice nothing changes.
+  Tasks, sessions, runs and stored limits now name their provider, and the session page shows it. Applies two
+  database migrations that drop the old limits table and session column after copying them: rolling the code
+  back needs a database backup (ADR-0038).
 - **Added:** optional cross-review run by the engine: with a `review` section in the config
   (`{"spec": {"model": "opus"}, "bugs": {"model": "sonnet"}}`) two read-only reviewers check each build task,
   findings keep one id across rounds, and the first pull request waits for a passed round or for
