@@ -99,6 +99,20 @@
       "when": 1798398847460,
       "tag": "0013_cross_review",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798401754155,
+      "tag": "0014_provider_executor",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798401756633,
+      "tag": "0015_drop_claude_specific",
+      "breakpoints": true
     }
   ]
 }

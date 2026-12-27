@@ -1,3 +1,5 @@
+import type { Provider } from '../domain/index.js';
+import { GetProviders } from './queries/get-providers.js';
 import { HandleCodeHostChange } from './code-host/handle-code-host-change.js';
 import type { ModelProviders } from './ports/model-provider.js';
 import { RunReview } from './review/run-review.js';
@@ -141,6 +143,8 @@ export interface ApplicationPorts extends Omit<Notifiers, 'runs'> {
   /** ADR-0035: pushes to the owner's phone; absent when no `NTFY_URL` is set. */
   readonly notifier?: OwnerNotifier;
   readonly runner: AgentRunner;
+  /** ADR-0038: the providers `container.ts` has adapters for. */
+  readonly providerRegistry: readonly Provider[];
   readonly profile: ProfileStore;
   /** Read side of the Config and Connections screens. */
   readonly configStatus: ConfigStatus;
@@ -237,6 +241,7 @@ export interface Application {
   /** Read side: one query per screen of the web UI (ADM-01…ADM-08). */
   readonly getThreads: GetThreads;
   readonly getThread: GetThread;
+  readonly getProviders: GetProviders;
   readonly getTasks: GetTasks;
   readonly getTask: GetTask;
   readonly getArtifact: GetArtifact;
@@ -337,6 +342,7 @@ export function createApplication(ports: ApplicationPorts): Application {
   const answerDecision = new AnswerDecision(deps);
   return {
     postOwnerMessage: new PostOwnerMessage({
+      providerRegistry: ports.providerRegistry,
       ...deps,
       ids,
       answerQuestion,
@@ -469,6 +475,7 @@ export function createApplication(ports: ApplicationPorts): Application {
     }),
     getThreads: new GetThreads({ uow, repos: ports.repos }),
     getThread: new GetThread({ uow, repos: ports.repos }),
+    getProviders: new GetProviders({ providerRegistry: ports.providerRegistry }),
     getTasks: new GetTasks({ uow, runs: notifiers.runs }),
     getTask: new GetTask({ uow, runs: notifiers.runs, config, artifacts }),
     getArtifact: new GetArtifact({ uow, artifacts }),

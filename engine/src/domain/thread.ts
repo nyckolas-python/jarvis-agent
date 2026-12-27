@@ -1,3 +1,4 @@
+import type { ProviderName } from '@jarvis/shared';
 import type { IsoTime } from './time.js';
 import { isActive, type Task } from './task.js';
 
@@ -8,6 +9,8 @@ export interface Thread {
   readonly updatedAt: IsoTime;
   /** When the owner archived the thread; null while it is in the list. Archiving only hides it. */
   readonly archivedAt: IsoTime | null;
+  /** The executor the owner chose for tasks of this thread; null means no choice. */
+  readonly provider: ProviderName | null;
 }
 
 export function createThread(input: { id: string; title: string; at: IsoTime }): Thread {
@@ -17,6 +20,7 @@ export function createThread(input: { id: string; title: string; at: IsoTime }):
     createdAt: input.at,
     updatedAt: input.at,
     archivedAt: null,
+    provider: null,
   };
 }
 

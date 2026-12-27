@@ -2,6 +2,7 @@ import type { TokenUsage } from '@jarvis/shared';
 import {
   finishRun,
   ownModelUsage,
+  DEFAULT_PROVIDER,
   mergeSubscriptionLimits,
   type Run,
   type RunOutcome,
@@ -51,11 +52,11 @@ export class RunSink implements RunListener {
     });
   }
 
-  session(claudeSessionId: string): Promise<void> {
+  session(providerSessionId: string): Promise<void> {
     return this.enqueue('session', () =>
       this.deps.uow.run(async (tx) => {
         const session = await tx.sessions.get(this.sessionId);
-        if (session !== null) await tx.sessions.save({ ...session, claudeSessionId });
+        if (session !== null) await tx.sessions.save({ ...session, providerSessionId });
       }),
     );
   }
@@ -80,9 +81,9 @@ export class RunSink implements RunListener {
       this.deps.uow.run(async (tx) => {
         const stored =
           limits.fiveHour === null || limits.sevenDay === null
-            ? await tx.subscriptionLimits.get()
+            ? await tx.providerLimits.get(DEFAULT_PROVIDER)
             : null;
-        await tx.subscriptionLimits.save(mergeSubscriptionLimits(stored, limits));
+        await tx.providerLimits.save(DEFAULT_PROVIDER, mergeSubscriptionLimits(stored, limits));
       }),
     );
   }

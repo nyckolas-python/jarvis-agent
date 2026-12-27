@@ -1,5 +1,5 @@
 import { and, asc, eq } from 'drizzle-orm';
-import type { Role } from '@jarvis/shared';
+import type { ProviderName, Role } from '@jarvis/shared';
 import type { Session, SessionRepository } from '../../application/ports/session-repository.js';
 import type { Executor } from './client.js';
 import { sessions } from './schema.js';
@@ -11,7 +11,8 @@ const toDomain = (row: Row): Session => ({
   role: row.role as Role,
   threadId: row.threadId,
   taskId: row.taskId,
-  claudeSessionId: row.claudeSessionId,
+  provider: row.provider as ProviderName,
+  providerSessionId: row.providerSessionId,
 });
 
 export class PgSessionRepository implements SessionRepository {

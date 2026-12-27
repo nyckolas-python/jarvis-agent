@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ProviderNameSchema } from '../review.js';
 import { CounterSchema, IsoDateSchema, TaskIdSchema, TextBodySchema } from '../common.js';
 import { RoleSchema, TaskKindSchema, TaskModelSchema, TaskStageSchema } from '../enums.js';
 import { ArtifactNameSchema } from './tasks.js';
@@ -62,6 +63,8 @@ export const PostMessageBodySchema = z
   .strictObject({
     text: z.string().default(''),
     attachmentIds: z.array(AttachmentIdSchema).default([]),
+    /** The executor of the task this message starts; refused while the thread has an active task. */
+    provider: ProviderNameSchema.optional(),
   })
   .refine((body) => body.text.length > 0 || body.attachmentIds.length > 0, {
     message: 'text or at least one attachment is required',
@@ -178,6 +181,8 @@ export const ThreadDtoSchema = z.object({
    * one runs on the configured `models.worker`.
    */
   model: TaskModelSchema.nullable(),
+  /** The executor: the active task's, else the owner's choice for the next task of the thread. */
+  provider: ProviderNameSchema,
   prNumber: z.number().int().nullable(),
   prUrl: z.url().nullable(),
   /** The task's target repo as `owner/name` (the configured default when none is set); null without a task or a known repo. */

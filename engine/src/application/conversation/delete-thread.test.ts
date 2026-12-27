@@ -15,7 +15,8 @@ describe('DeleteThread', () => {
         role: 'worker',
         threadId: thread.id,
         taskId: task.id,
-        claudeSessionId: null,
+        provider: 'claude',
+        providerSessionId: null,
       });
       await tx.runs.save({
         ...startRun({
@@ -83,7 +84,8 @@ describe('DeleteThread', () => {
         role: 'dispatcher',
         threadId: thread.id,
         taskId: null,
-        claudeSessionId: null,
+        provider: 'claude',
+        providerSessionId: null,
       });
       await tx.runs.save(
         startRun({

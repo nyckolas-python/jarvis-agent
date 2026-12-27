@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Repositories, UnitOfWork } from '../../application/ports/unit-of-work.js';
 import type { Executor } from './client.js';
-import { PgSubscriptionLimitsRepository } from './subscription-limits-repository.js';
+import { PgProviderLimitsRepository } from './provider-limits-repository.js';
 import { PgBudgetResetRepository } from './budget-reset-repository.js';
 import { PgJournalRepository } from './journal-repository.js';
 import { PgMessageRepository } from './message-repository.js';
@@ -27,7 +27,7 @@ export function createRepositories(db: Executor): Repositories {
     permissions: new PgPermissionRepository(db),
     watches: new PgWatchRepository(db),
     budgetResets: new PgBudgetResetRepository(db),
-    subscriptionLimits: new PgSubscriptionLimitsRepository(db),
+    providerLimits: new PgProviderLimitsRepository(db),
   };
 }
 

@@ -25,6 +25,7 @@ const toDomain = (row: Row): Thread => ({
   createdAt: toIso(row.createdAt),
   updatedAt: toIso(row.updatedAt),
   archivedAt: row.archivedAt === null ? null : toIso(row.archivedAt),
+  provider: row.provider as Thread['provider'],
 });
 
 const toRow = (thread: Thread): Row => ({
@@ -33,6 +34,7 @@ const toRow = (thread: Thread): Row => ({
   createdAt: toDate(thread.createdAt),
   updatedAt: toDate(thread.updatedAt),
   archivedAt: thread.archivedAt === null ? null : toDate(thread.archivedAt),
+  provider: thread.provider,
 });
 
 export class PgThreadRepository implements ThreadRepository {

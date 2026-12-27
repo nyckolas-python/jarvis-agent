@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ProviderNameSchema } from '../review.js';
 import { CounterSchema, IsoDateSchema, TaskIdSchema } from '../common.js';
 import {
   TaskKindSchema,
@@ -52,6 +53,8 @@ export const TaskDtoSchema = z.object({
   held: z.boolean(),
   /** The model the task's worker runs on, pinned when the task is created; null means the configured `models.worker`. */
   model: TaskModelSchema.nullable(),
+  /** Fixed when the task is created. */
+  provider: ProviderNameSchema,
   waitingFor: WaitingForSchema,
   branch: z.string(),
   prNumber: z.number().int().nullable(),

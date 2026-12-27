@@ -5,7 +5,7 @@ import type { PermissionRepository } from './permission-repository.js';
 import type { ReviewRepository } from './review-repository.js';
 import type { RunRepository } from './run-repository.js';
 import type { SessionRepository } from './session-repository.js';
-import type { SubscriptionLimitsRepository } from './subscription-limits-repository.js';
+import type { ProviderLimitsRepository } from './provider-limits-repository.js';
 import type { TaskRepository } from './task-repository.js';
 import type { ThreadRepository } from './thread-repository.js';
 import type { WatchRepository } from './watch-repository.js';
@@ -21,7 +21,7 @@ export interface Repositories {
   readonly permissions: PermissionRepository;
   readonly watches: WatchRepository;
   readonly budgetResets: BudgetResetRepository;
-  readonly subscriptionLimits: SubscriptionLimitsRepository;
+  readonly providerLimits: ProviderLimitsRepository;
 }
 
 /**

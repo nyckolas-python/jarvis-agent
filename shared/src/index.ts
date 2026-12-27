@@ -12,6 +12,7 @@ export * from './api/threads.js';
 export * from './api/tasks.js';
 export * from './api/sessions.js';
 export * from './api/overview.js';
+export * from './api/providers.js';
 export * from './api/config.js';
 export * from './api/connections.js';
 export * from './api/health.js';

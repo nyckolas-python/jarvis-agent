@@ -62,7 +62,8 @@ async function seedRun(repos: Repositories, id: string, patch: Partial<Run> = {}
     role: 'worker',
     threadId: THREAD,
     taskId: null,
-    claudeSessionId: null,
+    provider: 'claude',
+    providerSessionId: null,
   });
   const run = {
     ...startRun({ id, sessionId, role: 'worker', threadId: THREAD, taskId: null, at: at(0) }),
@@ -467,14 +468,16 @@ function contract(name: string, make: () => Repositories): void {
           role: 'worker',
           threadId: THREAD,
           taskId: 'T-1',
-          claudeSessionId: null,
+          provider: 'claude',
+          providerSessionId: null,
         } as const;
         const dispatcher = {
           id: 's-d',
           role: 'dispatcher',
           threadId: THREAD,
           taskId: null,
-          claudeSessionId: null,
+          provider: 'claude',
+          providerSessionId: null,
         } as const;
         await repos.sessions.save(worker);
         expect(await repos.sessions.dispatcherOf(THREAD)).toBeNull();
@@ -482,10 +485,25 @@ function contract(name: string, make: () => Repositories): void {
         expect(await repos.sessions.dispatcherOf(THREAD)).toEqual(dispatcher);
         expect(await repos.sessions.dispatcherOf('th-2')).toBeNull();
 
-        await repos.sessions.save({ ...dispatcher, claudeSessionId: 'claude-123' });
-        expect((await repos.sessions.get('s-d'))?.claudeSessionId).toBe('claude-123');
+        await repos.sessions.save({
+          ...dispatcher,
+          provider: 'claude',
+          providerSessionId: 'claude-123',
+        });
+        expect((await repos.sessions.get('s-d'))?.providerSessionId).toBe('claude-123');
         expect(await repos.sessions.get('nope')).toBeNull();
         expect(await repos.sessions.get('s-w')).toEqual(worker);
+      });
+    });
+
+    describe('provider limits', () => {
+      it('keeps the windows of each provider apart', async () => {
+        const repos = make();
+        const fiveHour = { utilization: 0.07, resetsAt: at(5), status: 'allowed' };
+        const limits = { fiveHour, sevenDay: null, observedAt: at(1) };
+        await repos.providerLimits.save('claude', limits);
+        expect(await repos.providerLimits.get('claude')).toEqual(limits);
+        expect(await repos.providerLimits.get('codex')).toBeNull();
       });
     });
 
@@ -657,7 +675,8 @@ function contract(name: string, make: () => Repositories): void {
               role: 'worker',
               threadId: THREAD,
               taskId: null,
-              claudeSessionId: null,
+              provider: 'claude',
+              providerSessionId: null,
             });
           }
           const opus = { 'claude-opus': { ...usage(10), costUsd: 1 } };

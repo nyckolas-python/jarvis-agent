@@ -2,6 +2,7 @@ import {
   FindingSeveritySchema,
   FindingStatusSchema,
   MessageKindSchema,
+  ProviderNameSchema,
   ReviewRoleSchema,
   ROLES,
   RunStatusSchema,
@@ -11,7 +12,7 @@ import {
   TASK_STAGES,
   type ModelUsage,
 } from '@jarvis/shared';
-import type { ReviewerUse, SubscriptionWindow } from '../../domain/index.js';
+import type { ReviewerUse } from '../../domain/index.js';
 import { sql, type SQL } from 'drizzle-orm';
 import {
   bigint,
@@ -47,6 +48,8 @@ export const threads = pgTable('threads', {
   createdAt: time('created_at').notNull(),
   updatedAt: time('updated_at').notNull(),
   archivedAt: time('archived_at'),
+  /** ADR-0038: the executor the owner chose; null means no choice. */
+  provider: text('provider'),
 });
 
 export const tasks = pgTable(
@@ -82,8 +85,10 @@ export const tasks = pgTable(
     held: boolean('held').notNull().default(false),
     /** A `claude --model` alias the owner chose; null means `models.worker`. */
     model: text('model'),
+    provider: text('provider').notNull().default('claude'),
   },
   (t) => [
+    check('tasks_provider_check', oneOf('provider', ProviderNameSchema.options)),
     check('tasks_kind_check', oneOf('kind', TASK_KINDS)),
     check('tasks_stage_check', oneOf('stage', TASK_STAGES)),
     check('tasks_model_check', sql`${t.model} is null or ${oneOf('model', TASK_MODELS)}`),
@@ -147,9 +152,11 @@ export const sessions = pgTable(
       .notNull()
       .references(() => threads.id),
     taskId: text('task_id').references(() => tasks.id),
-    claudeSessionId: text('claude_session_id'),
+    provider: text('provider').notNull().default('claude'),
+    providerSessionId: text('provider_session_id'),
   },
   (t) => [
+    check('sessions_provider_check', oneOf('provider', ProviderNameSchema.options)),
     check('sessions_role_check', oneOf('role', ROLES)),
     index('sessions_thread_role_idx').on(t.threadId, t.role),
   ],
@@ -168,6 +175,7 @@ export const runs = pgTable(
       .notNull()
       .references(() => threads.id),
     taskId: text('task_id').references(() => tasks.id),
+    provider: text('provider').notNull().default('claude'),
     status: text('status').notNull(),
     startedAt: time('started_at').notNull(),
     finishedAt: time('finished_at'),
@@ -184,6 +192,7 @@ export const runs = pgTable(
     error: text('error'),
   },
   (t) => [
+    check('runs_provider_check', oneOf('provider', ProviderNameSchema.options)),
     check('runs_role_check', oneOf('role', ROLES)),
     check('runs_status_check', oneOf('status', RunStatusSchema.options)),
     check(
@@ -327,14 +336,21 @@ export const reviewFindings = pgTable(
   ],
 );
 
-/** The CLI's latest report of the subscription's limits: one row (`id` 1) that is overwritten. */
-export const subscriptionLimits = pgTable(
-  'subscription_limits',
+/** The latest limits each provider reported; a row per quota window that is overwritten. */
+export const providerLimits = pgTable(
+  'provider_limits',
   {
-    id: integer('id').primaryKey(),
-    fiveHour: jsonb('five_hour').$type<SubscriptionWindow | null>(),
-    sevenDay: jsonb('seven_day').$type<SubscriptionWindow | null>(),
+    provider: text('provider').notNull(),
+    group: text('group').notNull(),
+    window: text('window').notNull(),
+    usedPercent: doublePrecision('used_percent').notNull(),
+    resetsAt: time('resets_at').notNull(),
+    status: text('status').notNull(),
+    source: text('source').notNull(),
     observedAt: time('observed_at').notNull(),
   },
-  (table) => [check('subscription_limits_single_row', sql`${table.id} = 1`)],
+  (t) => [
+    primaryKey({ columns: [t.provider, t.group, t.window] }),
+    check('provider_limits_provider_check', oneOf('provider', ProviderNameSchema.options)),
+  ],
 );

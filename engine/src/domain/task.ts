@@ -1,4 +1,5 @@
-import type { JarvisConfig, TaskKind, TaskModel, TaskStage } from '@jarvis/shared';
+import { DEFAULT_PROVIDER } from './provider.js';
+import type { JarvisConfig, TaskKind, TaskModel, ProviderName, TaskStage } from '@jarvis/shared';
 import { DomainError } from './errors.js';
 import { taskEvent, type EventActor, type TaskEvent } from './task-event.js';
 import type { IsoTime } from './time.js';
@@ -52,6 +53,8 @@ export interface Task {
   readonly held: boolean;
   /** The model the worker runs on, as the owner chose it; null means the configured `models.worker`. */
   readonly model: TaskModel | null;
+  /** The executor of the task; fixed at creation. */
+  readonly provider: ProviderName;
 }
 
 export const TERMINAL: readonly TaskStage[] = ['Done', 'Failed', 'Cancelled'];
@@ -226,6 +229,7 @@ export interface NewTask {
   readonly pr?: PullRequestRef | null;
   /** The model the owner named when asking for the task; else the configured default. */
   readonly model?: TaskModel | null;
+  readonly provider?: ProviderName;
 }
 
 const ZERO_COUNTERS: TaskCounters = { checkRetries: 0, ciFixRounds: 0, reviewRounds: 0 };
@@ -248,6 +252,7 @@ export function createTask(input: NewTask): Task {
     targetRepo: input.targetRepo ?? null,
     held: false,
     model: input.model ?? null,
+    provider: input.provider ?? DEFAULT_PROVIDER,
   };
 }
 

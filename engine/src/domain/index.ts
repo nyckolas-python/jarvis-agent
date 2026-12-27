@@ -7,6 +7,7 @@ export * from './thread.js';
 export * from './message.js';
 export * from './run.js';
 export * from './permission.js';
+export * from './provider.js';
 export * from './limits.js';
 export * from './watch.js';
 export * from './memory.js';

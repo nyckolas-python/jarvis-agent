@@ -91,7 +91,8 @@ describe('PgUnitOfWork (ADR-0008)', () => {
       role: 'worker',
       threadId: 'th-1',
       taskId: 'T-1',
-      claudeSessionId: null,
+      provider: 'claude',
+      providerSessionId: null,
     });
     await pg.repos.runs.save(
       startRun({
@@ -131,7 +132,8 @@ describe('PgUnitOfWork (ADR-0008)', () => {
       role: 'worker',
       threadId: 'th-1',
       taskId: 'T-1',
-      claudeSessionId: null,
+      provider: 'claude',
+      providerSessionId: null,
     });
     await pg.repos.runs.save(
       startRun({
@@ -184,7 +186,8 @@ describe('append-only journals (ADR-0008)', () => {
       role: 'worker',
       threadId: 'th-1',
       taskId: 'T-1',
-      claudeSessionId: null,
+      provider: 'claude',
+      providerSessionId: null,
     });
     await pg.repos.runs.save(
       startRun({

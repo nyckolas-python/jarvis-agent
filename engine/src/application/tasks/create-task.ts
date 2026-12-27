@@ -2,6 +2,7 @@ import { TaskModelSchema, type TaskKind, type TaskModel } from '@jarvis/shared';
 import {
   branchName,
   createTask,
+  DEFAULT_PROVIDER,
   repoSlug,
   type BranchType,
   type TargetRepo,
@@ -147,6 +148,7 @@ export class CreateTask {
         kind,
         pr,
         model: input.model ?? this.defaultModel(),
+        provider: thread.provider ?? DEFAULT_PROVIDER,
       });
       await this.deps.writer.update(tx, outbox, task, 'task_created', 'agent', {
         title: input.title,

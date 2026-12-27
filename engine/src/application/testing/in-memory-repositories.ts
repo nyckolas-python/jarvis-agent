@@ -1,3 +1,4 @@
+import type { ProviderName } from '@jarvis/shared';
 import {
   ROLES,
   RUN_STEP_TOOLS,
@@ -42,7 +43,7 @@ import {
 import type { SessionRepository } from '../ports/session-repository.js';
 import type { TaskRepository } from '../ports/task-repository.js';
 import type { ThreadRepository } from '../ports/thread-repository.js';
-import type { SubscriptionLimitsRepository } from '../ports/subscription-limits-repository.js';
+import type { ProviderLimitsRepository } from '../ports/provider-limits-repository.js';
 import type { BudgetResetRepository } from '../ports/budget-reset-repository.js';
 import type { Repositories } from '../ports/unit-of-work.js';
 import type { WatchRepository } from '../ports/watch-repository.js';
@@ -463,12 +464,14 @@ class InMemoryBudgetResetRepository implements BudgetResetRepository {
   latest = async () => this.db.tables.budgetResets.at(-1) ?? null;
 }
 
-class InMemorySubscriptionLimitsRepository implements SubscriptionLimitsRepository {
+class InMemoryProviderLimitsRepository implements ProviderLimitsRepository {
   constructor(private readonly db: InMemoryDatabase) {}
-  save = async (next: SubscriptionLimits) => {
-    this.db.tables.subscriptionLimits = next;
+
+  save = async (provider: ProviderName, next: SubscriptionLimits) => {
+    this.db.tables.providerLimits.set(provider, next);
   };
-  get = async () => this.db.tables.subscriptionLimits;
+
+  get = async (provider: ProviderName) => this.db.tables.providerLimits.get(provider) ?? null;
 }
 
 class InMemoryReviewRepository implements ReviewRepository {
@@ -525,6 +528,6 @@ export function inMemoryRepositories(db: InMemoryDatabase): Repositories {
     permissions: new InMemoryPermissionRepository(db),
     watches: new InMemoryWatchRepository(db),
     budgetResets: new InMemoryBudgetResetRepository(db),
-    subscriptionLimits: new InMemorySubscriptionLimitsRepository(db),
+    providerLimits: new InMemoryProviderLimitsRepository(db),
   };
 }

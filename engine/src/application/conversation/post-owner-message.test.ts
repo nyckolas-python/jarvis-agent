@@ -40,6 +40,7 @@ describe('PostOwnerMessage', () => {
       role: 'dispatcher',
       threadId: thread.id,
       taskId: null,
+      provider: 'claude',
       status: 'running',
       startedAt: app.clock.now(),
       finishedAt: null,

@@ -1,5 +1,13 @@
-import type { ModelUsage, Role, RunStatus, StopReason, TokenUsage } from '@jarvis/shared';
+import type {
+  ModelUsage,
+  ProviderName,
+  Role,
+  RunStatus,
+  StopReason,
+  TokenUsage,
+} from '@jarvis/shared';
 import { DomainError } from './errors.js';
+import { DEFAULT_PROVIDER } from './provider.js';
 import type { IsoTime } from './time.js';
 
 export interface Run {
@@ -8,6 +16,7 @@ export interface Run {
   readonly role: Role;
   readonly threadId: string;
   readonly taskId: string | null;
+  readonly provider: ProviderName;
   readonly status: RunStatus;
   readonly startedAt: IsoTime;
   readonly finishedAt: IsoTime | null;
@@ -33,6 +42,7 @@ export function startRun(input: {
   role: Role;
   threadId: string;
   taskId: string | null;
+  provider?: ProviderName;
   at: IsoTime;
 }): Run {
   return {
@@ -41,6 +51,7 @@ export function startRun(input: {
     role: input.role,
     threadId: input.threadId,
     taskId: input.taskId,
+    provider: input.provider ?? DEFAULT_PROVIDER,
     status: 'running',
     startedAt: input.at,
     finishedAt: null,

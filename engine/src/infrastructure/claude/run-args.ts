@@ -92,8 +92,7 @@ export function buildRunArgs(
     spec.model,
     '--max-turns',
     String(spec.maxTurns),
-    '--max-budget-usd',
-    String(spec.maxBudgetUsd),
+    ...(spec.maxBudgetUsd === undefined ? [] : ['--max-budget-usd', String(spec.maxBudgetUsd)]),
     '--plugin-dir',
     ctx.agentDir,
     // ADR-0025: the owner's own plugin, for every role, after the built-in one.

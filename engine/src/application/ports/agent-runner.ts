@@ -22,7 +22,8 @@ export interface RunSpec {
   readonly resumeSessionId?: string;
   readonly model: string;
   readonly maxTurns: number;
-  readonly maxBudgetUsd: number;
+  /** Absent for a provider that cannot cap spending. */
+  readonly maxBudgetUsd?: number;
   /** Proves the run's identity to the MCP server (ADR-0004). */
   readonly runToken: string;
   /** Workers take owner input while they run, so their stdin stays open. */
@@ -46,7 +47,7 @@ export interface RunSpec {
 export interface RunListener {
   event(body: RunEventBody): Promise<void>;
   /** The CLI told us its session id (stored for `--resume`). */
-  session(claudeSessionId: string): Promise<void>;
+  session(providerSessionId: string): Promise<void>;
   /** An assistant message's token usage; repeats of one `messageId` carry the same usage (last one wins). */
   usage(messageId: string, usage: TokenUsage): Promise<void>;
   /** The CLI reported the subscription's limits. */
