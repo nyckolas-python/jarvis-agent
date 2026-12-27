@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { baseBranchOf, type JarvisConfig, type TaskStage } from '@jarvis/shared';
 import {
   attachPullRequest,
+  openMusts,
   pathsDefiningChecks,
   recordCheckFailure,
   recordCheckPass,
@@ -69,7 +70,8 @@ export type OpenPrRefusal =
   | 'host_error'
   | 'repo_unknown'
   | 'title_and_body_required'
-  | 'skip_not_allowed';
+  | 'skip_not_allowed'
+  | 'review_required';
 
 export type OpenPrResult =
   | {
@@ -172,6 +174,46 @@ function uiCheckMissing(
     detail:
       'This change touches UI files and no UI check has run. Call report_stage Reviewing, run the UI check (start_dev_server with a plan, the ui-tester subagent, stop_dev_server), then call open_pr again.',
     files: files.slice(0, 20),
+  };
+}
+
+/**
+ * ADR-0037 (C-6): with a `review` section, the first pull request of a task needs a round that
+ * passed on this commit. When the rounds are used up it opens anyway and says what is still open.
+ * Fix rounds of an existing pull request are not held back.
+ */
+async function reviewGate(
+  deps: OpenPrDeps,
+  task: Task,
+  headSha: string,
+): Promise<{ readonly refusal: OpenPrResult } | { readonly section: string } | null> {
+  const config = deps.config.current();
+  if (config.review === undefined || task.pr !== null) return null;
+  const { rounds, findings } = await transact(deps, async (tx) => ({
+    rounds: await tx.reviews.listRounds(task.id),
+    findings: await tx.reviews.listFindings(task.id),
+  }));
+  const closed = rounds.filter((r) => r.status === 'closed');
+  if (closed.some((r) => r.headSha === headSha && r.verdict === 'pass')) return null;
+  const max = config.limits.reviewRounds;
+  if (closed.length < max) {
+    return {
+      refusal: {
+        ok: false,
+        reason: 'review_required',
+        detail: `No review round has passed on ${sha7(headSha)}. Call run_review, fix the open must findings, commit, and repeat (${closed.length} of ${max} rounds used).`,
+      },
+    };
+  }
+  const musts = openMusts(findings).map(
+    (f) => `- ${f.id} \`${f.file}:${f.startLine}\` — ${f.description}`,
+  );
+  return {
+    section: [
+      '## Open review findings',
+      `All ${max} review rounds are used and none passed on ${sha7(headSha)}.`,
+      ...(musts.length === 0 ? ['The last commits were not reviewed.'] : [musts.join('\n')]),
+    ].join('\n\n'),
   };
 }
 
@@ -472,6 +514,8 @@ export class OpenPr {
     const missing = uiCheckMissing(task, journal, status, deps.config.current().ui);
     if (missing !== null) return missing;
     const headSha = await deps.branchPublisher.headSha(task.id);
+    const review = await reviewGate(deps, task, headSha);
+    if (review !== null && 'refusal' in review) return review.refusal;
 
     const commands = await this.commandsFor(identity, task, journal, worktree.path, repo);
     if (commands === null) {
@@ -557,7 +601,10 @@ export class OpenPr {
       green,
       skipped,
       status: after.status,
-      input,
+      input:
+        review === null || input.body === undefined
+          ? input
+          : { ...input, body: `${input.body.trimEnd()}\n\n${review.section}` },
     });
   }
 
