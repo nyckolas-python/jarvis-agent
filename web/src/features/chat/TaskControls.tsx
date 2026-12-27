@@ -1,5 +1,16 @@
-import { TASK_MODELS, type TaskModel, type ThreadDetailDto } from '@jarvis/shared';
-import { useCanMutate, useConfig, useModelLabel, useSetTaskModel } from '../../api/queries';
+import {
+  TASK_MODELS,
+  type ProviderName,
+  type TaskModel,
+  type ThreadDetailDto,
+} from '@jarvis/shared';
+import {
+  useCanMutate,
+  useConfig,
+  useModelLabel,
+  useProviders,
+  useSetTaskModel,
+} from '../../api/queries';
 import { Icon } from '../../components/Icon';
 import { isTerminalStage } from './threadFilters';
 import styles from './TaskControls.module.css';
@@ -49,6 +60,51 @@ export function ModelSelect({ thread }: { thread: ThreadDetailDto }) {
         {TASK_MODELS.map((model) => (
           <option key={model} value={model}>
             {label(model)}
+          </option>
+        ))}
+      </select>
+      <Icon name="chevronDown" size="sm" className={styles.modelChevron} />
+    </span>
+  );
+}
+
+/**
+ * Who executes the thread's next task, chosen in the composer before the task exists. While a task
+ * is active the selector is `locked` and only shows its executor.
+ */
+export function ExecutorSelect({
+  value,
+  locked = false,
+  onChange,
+}: {
+  /** Null means no choice: the default executor. */
+  value: ProviderName | null;
+  locked?: boolean;
+  onChange?: (provider: ProviderName) => void;
+}) {
+  const canMutate = useCanMutate();
+  const providers = useProviders();
+  const executors = providers.data?.executors;
+  if (executors === undefined) return null;
+  const selected = value ?? executors.find((executor) => executor.isDefault)?.name ?? '';
+
+  return (
+    <span className={styles.modelWrap}>
+      <select
+        className={styles.model}
+        aria-label="Executor"
+        title={locked ? "The task's executor" : 'Who executes the next task'}
+        value={selected}
+        disabled={locked || !canMutate}
+        onChange={(event) => onChange?.(event.target.value as ProviderName)}
+      >
+        {/* A stored executor that is no longer offered still has a name to show. */}
+        {value !== null && !executors.some((executor) => executor.name === value) ? (
+          <option value={value}>{value}</option>
+        ) : null}
+        {executors.map((executor) => (
+          <option key={executor.name} value={executor.name}>
+            {executor.label}
           </option>
         ))}
       </select>

@@ -31,6 +31,7 @@ export const thread = (patch: Partial<ThreadDto> = {}): ThreadDto => ({
   working: false,
   held: false,
   model: null,
+  provider: 'claude',
   prNumber: null,
   prUrl: null,
   repo: null,

@@ -1,9 +1,11 @@
+import type { ProviderName } from '@jarvis/shared';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useCanMutate, useCreateThread, useOverview } from '../../api/queries';
 import { ErrorBlock } from '../../components/ErrorBlock';
 import { Composer } from './Composer';
 import { DropZone } from './DropZone';
+import { ExecutorSelect } from './TaskControls';
 import { useAttachments } from './useAttachments';
 import styles from './NewThread.module.css';
 
@@ -21,11 +23,14 @@ export function NewThread() {
   const navigate = useNavigate();
   const [draft, setDraft] = useState('');
   const attachments = useAttachments();
+  const [provider, setProvider] = useState<ProviderName | null>(null);
 
   const send = async (text: string, attachmentIds: string[] = []) => {
-    const thread = await create.mutateAsync(
-      attachmentIds.length === 0 ? { text } : { text, attachmentIds },
-    );
+    const thread = await create.mutateAsync({
+      text,
+      ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
+      ...(provider === null ? {} : { provider }),
+    });
     await navigate(`/chat/${encodeURIComponent(thread.id)}`);
   };
 
@@ -53,6 +58,7 @@ export function NewThread() {
         onValueChange={setDraft}
         onSend={send}
         attachments={attachments}
+        tools={<ExecutorSelect value={provider} onChange={setProvider} />}
         offline={!canMutate}
         paused={overview.data?.usage.paused ?? false}
         placeholder="Опишіть задачу або поставте питання"
