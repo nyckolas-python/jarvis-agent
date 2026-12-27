@@ -49,6 +49,7 @@ const msg = (patch: Record<string, unknown>) => ({ ...base, ...patch }) as Messa
 function renderChat(route: string, routes: FakeRoutes, { live = true }: { live?: boolean } = {}) {
   const spy = stubFetch({
     'GET /api/overview': overview(),
+    'GET /api/providers': { executors: [{ name: 'claude', label: 'Claude', isDefault: true }] },
     'GET /api/threads': [thread()],
     ...routes,
   });
@@ -387,6 +388,72 @@ describe('composer', () => {
     await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'hello{Enter}');
     expect(await screen.findByText('failed to send')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+});
+
+describe('executor selector', () => {
+  const executor = () => screen.findByRole('combobox', { name: 'Executor' });
+  const noTask = { taskId: null, stage: null };
+
+  it('offers the supported executors in a new thread and sends the choice', async () => {
+    const user = userEvent.setup();
+    const created = detail([], { id: 'th-9', ...noTask });
+    const { spy } = renderChat('/chat', {
+      'POST /api/threads': created,
+      'GET /api/threads/th-9': created,
+    });
+    const select = await executor();
+    expect(select).toHaveTextContent('Claude');
+    expect(select).toBeEnabled();
+
+    await user.selectOptions(select, 'claude');
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Build it{Enter}');
+    await waitFor(() =>
+      expect(posts(spy, '/api/threads')).toEqual([{ text: 'Build it', provider: 'claude' }]),
+    );
+  });
+
+  it('can be chosen in a thread without an active task and is left out when untouched', async () => {
+    const user = userEvent.setup();
+    const { spy } = renderChat('/chat/th-1', {
+      'GET /api/threads/th-1': detail([], noTask),
+      'POST /api/threads/th-1/messages': { status: 204 },
+    });
+    expect(await executor()).toBeEnabled();
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hello{Enter}');
+    await waitFor(() =>
+      expect(posts(spy, '/api/threads/th-1/messages')).toEqual([{ text: 'hello' }]),
+    );
+  });
+
+  it('sends the choice once, not with later messages', async () => {
+    const user = userEvent.setup();
+    const { spy } = renderChat('/chat/th-1', {
+      'GET /api/threads/th-1': detail([], noTask),
+      'POST /api/threads/th-1/messages': { status: 204 },
+      'GET /api/providers': {
+        executors: [
+          { name: 'claude', label: 'Claude', isDefault: true },
+          { name: 'codex', label: 'Codex', isDefault: false },
+        ],
+      },
+    });
+    await user.selectOptions(await executor(), 'codex');
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, 'one{Enter}');
+    await waitFor(() => expect(posts(spy, '/api/threads/th-1/messages')).toHaveLength(1));
+    await user.type(box, 'two{Enter}');
+    await waitFor(() =>
+      expect(posts(spy, '/api/threads/th-1/messages')).toEqual([
+        { text: 'one', provider: 'codex' },
+        { text: 'two' },
+      ]),
+    );
+  });
+
+  it("only shows the active task's executor", async () => {
+    openThread([], { stage: 'Implementing' });
+    expect(await executor()).toBeDisabled();
   });
 });
 
@@ -1072,7 +1139,8 @@ describe('Graphite thread view', () => {
         threadId: 'th-1',
         model: 'sonnet',
         status: 'idle',
-        claudeSessionId: null,
+        provider: 'claude',
+        providerSessionId: null,
         stalled: false,
         runs: [
           run({ id: 'r1', role: 'dispatcher', startedAt: at(0), endedAt: at(41), taskId: null }),

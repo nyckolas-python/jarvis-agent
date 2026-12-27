@@ -185,7 +185,8 @@ describe('sessions and events', () => {
     expect(a.db.tables.sessions.get('s-1')).toMatchObject({
       role: 'worker',
       taskId,
-      claudeSessionId: 'claude-abc',
+      provider: 'claude',
+      providerSessionId: 'claude-abc',
     });
     expect(a.runner.processes[1]?.spec.resumeSessionId).toBe('claude-abc');
     expect(a.runner.processes[1]?.spec.runId).not.toBe(first?.spec.runId);

@@ -1,4 +1,4 @@
-import { repoSlug, type TargetRepo } from '../../domain/index.js';
+import { DEFAULT_PROVIDER, isActive, repoSlug, type TargetRepo } from '../../domain/index.js';
 import type { ThreadDto } from '@jarvis/shared';
 import type { Task, Thread } from '../../domain/index.js';
 import { threadNeedsOwner } from './waiting.js';
@@ -20,6 +20,8 @@ export function toThreadDto(
     working: task !== null && working.has(task.id),
     held: task?.held ?? false,
     model: task?.model ?? null,
+    provider:
+      task !== null && isActive(task) ? task.provider : (thread.provider ?? DEFAULT_PROVIDER),
     prNumber: task?.pr?.number ?? null,
     prUrl: task?.pr?.url ?? null,
     repo: repoOf(task, defaultRepo),

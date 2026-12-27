@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import type { AttachmentDto, ThreadDetailDto } from '@jarvis/shared';
+import type { ProviderName, AttachmentDto, ThreadDetailDto } from '@jarvis/shared';
 import {
   useCanMutate,
   useOverview,
@@ -18,7 +18,7 @@ import { groupSystem } from './messages/groupSystem';
 import { MessageItem, OwnerBubble } from './messages/MessageItem';
 import { SystemLines } from './messages/SystemLines';
 import { WorkedFold } from './messages/WorkedFold';
-import { ModelSelect } from './TaskControls';
+import { ExecutorSelect, ModelSelect } from './TaskControls';
 import { TaskPanel } from './TaskPanel';
 import { ThreadHeader } from './ThreadHeader';
 import { isTerminalStage } from './threadFilters';
@@ -106,13 +106,24 @@ function LoadedThread({ thread }: { thread: ThreadDetailDto }) {
 
   const attachments = useAttachments();
 
+  // The owner's choice for the next task; an active task keeps its own executor.
+  const [provider, setProvider] = useState<ProviderName | null>(null);
+  const executorLocked = thread.taskId !== null && !isTerminalStage(thread.stage);
+
   const send = (text: string, attachmentIds: string[] = []) => {
     const files = attachments.items.flatMap((item) =>
       item.attachment !== null && attachmentIds.includes(item.attachment.id)
         ? [item.attachment]
         : [],
     );
-    post.mutate(attachmentIds.length === 0 ? { text } : { text, attachmentIds }, {
+    const body = {
+      text,
+      ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
+      ...(provider === null || executorLocked ? {} : { provider }),
+    };
+    post.mutate(body, {
+      // The engine has stored the choice; sending it again could be refused once the task exists.
+      onSuccess: () => setProvider((current) => (current === body.provider ? null : current)),
       onError: () => {
         nextId.current += 1;
         setFailed((list) => [...list, { id: nextId.current, text, files }]);
@@ -241,7 +252,16 @@ function LoadedThread({ thread }: { thread: ThreadDetailDto }) {
         offline={!canMutate}
         paused={paused}
         thinking={thread.dispatcherBusy && thread.activeRun === null}
-        tools={<ModelSelect thread={thread} />}
+        tools={
+          <>
+            <ModelSelect thread={thread} />
+            <ExecutorSelect
+              value={executorLocked ? thread.provider : (provider ?? thread.provider)}
+              locked={executorLocked}
+              onChange={setProvider}
+            />
+          </>
+        }
         queueHint={queueHint}
       />
     </DropZone>

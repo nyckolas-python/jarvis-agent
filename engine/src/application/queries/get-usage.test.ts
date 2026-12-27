@@ -35,6 +35,7 @@ describe('GetUsage', () => {
           role: 'worker',
           threadId: task.threadId,
           taskId: task.id,
+          provider: 'claude',
           status: 'running',
           startedAt: at,
           finishedAt: null,

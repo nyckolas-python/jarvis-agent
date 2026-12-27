@@ -571,19 +571,21 @@ describe('RunScheduler auto-continue', () => {
     it('waits for the window to reset, says when, then continues by itself', async () => {
       const { a, thread, taskId } = await setup();
       const resetsAt = new Date(Date.parse(a.clock.now()) + 60 * 60_000).toISOString();
-      a.db.tables.subscriptionLimits = {
+      a.db.tables.providerLimits.set('claude', {
         fiveHour: { utilization: 1, resetsAt, status: 'rejected' },
         sevenDay: null,
         observedAt: a.clock.now(),
-      };
+      });
 
       await a.runner.forTask(taskId)?.exit(RATE_LIMITED);
 
       expect(a.runner.live).toEqual([]);
       expect(await a.scheduler.isQueued(taskId)).toBe(true);
-      expect(systemTexts(a, thread.id).some((t) => t.includes('continues by itself after the limit resets'))).toBe(
-        true,
-      );
+      expect(
+        systemTexts(a, thread.id).some((t) =>
+          t.includes('continues by itself after the limit resets'),
+        ),
+      ).toBe(true);
 
       a.clock.advanceMinutes(30);
       await a.scheduler.resumeQueued();
@@ -609,7 +611,9 @@ describe('RunScheduler auto-continue', () => {
 
       expect(a.runner.processes).toHaveLength(4);
       expect(a.runner.live).toEqual([]);
-      expect(systemTexts(a, thread.id).at(-1)).toContain('hit the subscription limit 3 times in a row');
+      expect(systemTexts(a, thread.id).at(-1)).toContain(
+        'hit the subscription limit 3 times in a row',
+      );
     });
 
     it('an owner message cancels the wait and starts the run now', async () => {

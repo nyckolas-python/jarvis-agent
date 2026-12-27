@@ -73,6 +73,7 @@ describe('thread', () => {
       createdAt: T0,
       updatedAt: T0,
       archivedAt: null,
+      provider: null,
     });
     expect(touchThread(thread, T1).updatedAt).toBe(T1);
   });
@@ -135,9 +136,9 @@ describe('waitingFor', () => {
       expect(waitingFor(stage(s), { ...idle, noLiveRun: true })).toBe('owner');
     }
     expect(waitingFor(stage('Implementing'), { ...idle, noLiveRun: false })).toBe('—');
-    expect(waitingFor(stage('Implementing'), { queued: true, pendingOwnerCard: false, noLiveRun: true })).toBe(
-      'worker slot',
-    );
+    expect(
+      waitingFor(stage('Implementing'), { queued: true, pendingOwnerCard: false, noLiveRun: true }),
+    ).toBe('worker slot');
   });
 
   it('is — for working stages and terminal stages, even with stale flags', () => {

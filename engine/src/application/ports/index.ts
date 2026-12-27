@@ -1,5 +1,5 @@
 export type { BudgetResetRepository } from './budget-reset-repository.js';
-export type { SubscriptionLimitsRepository } from './subscription-limits-repository.js';
+export type { ProviderLimitsRepository } from './provider-limits-repository.js';
 export type { SubscriptionPlanSource } from './subscription-plan-source.js';
 export type { BranchPublisher, BranchStatus, PushResult } from './branch-publisher.js';
 export type { CheckResult, CheckRunOutcome, CheckRunner, CheckRunSpec } from './check-runner.js';

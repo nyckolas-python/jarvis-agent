@@ -1,6 +1,8 @@
+import { DEFAULT_PROVIDER } from '../../domain/index.js';
 import { baseBranchOf } from '@jarvis/shared';
 import { join } from 'node:path';
-import { repoSlug,
+import {
+  repoSlug,
   acceptsFollowUp,
   ciState,
   assignWorkerSession,
@@ -163,13 +165,22 @@ export class StartRun {
       });
       session = null;
     }
+    // A provider cannot resume another provider's session.
+    if (session !== null && session.provider !== task.provider) {
+      await writer.note(tx, task.id, 'worker_session_released', 'system', {
+        sessionId: session.id,
+        reason: 'provider',
+      });
+      session = null;
+    }
     if (session === null) {
       session = {
         id: ids.sessionId(),
         role: 'worker',
         threadId: task.threadId,
         taskId: task.id,
-        claudeSessionId: null,
+        provider: task.provider,
+        providerSessionId: null,
       };
       await tx.sessions.save(session);
       task = await writer.update(
@@ -183,7 +194,8 @@ export class StartRun {
     }
 
     // A resumed session already has the description; a session that never got an id has not.
-    const description = session.claudeSessionId === null ? await descriptionOf(tx, task.id) : null;
+    const description =
+      session.providerSessionId === null ? await descriptionOf(tx, task.id) : null;
     const pending = await this.deliverQueued(
       tx,
       outbox,
@@ -191,7 +203,7 @@ export class StartRun {
     );
     // ATT-15: a session's first run also lists the files sent earlier in the thread.
     const threadAttachments =
-      session.claudeSessionId === null
+      session.providerSessionId === null
         ? await threadAttachmentLines(
             await tx.messages.listByThread(task.threadId),
             this.deps.attachments,
@@ -201,11 +213,11 @@ export class StartRun {
     const worktree = await worktreeFor(worktrees, task);
     const notice = joinNotices([
       fixLog,
-      session.claudeSessionId !== null && task.kind === 'build' && (await oldRules(tx, task.id))
+      session.providerSessionId !== null && task.kind === 'build' && (await oldRules(tx, task.id))
         ? MOVED_TO_OPEN_PR
         : null,
       // Only the first session of a task begins in Context; any other one begins mid-task.
-      session.claudeSessionId === null && task.kind === 'build' && task.stage !== 'Context'
+      session.providerSessionId === null && task.kind === 'build' && task.stage !== 'Context'
         ? FRESH_SESSION
         : null,
     ]);
@@ -215,6 +227,7 @@ export class StartRun {
       role: 'worker',
       threadId: task.threadId,
       taskId: task.id,
+      provider: task.provider,
       at: clock.now(),
     });
     await tx.runs.save(run);
@@ -388,7 +401,8 @@ export class StartRun {
         role: 'dispatcher',
         threadId,
         taskId: null,
-        claudeSessionId: null,
+        provider: DEFAULT_PROVIDER,
+        providerSessionId: null,
       };
       await tx.sessions.save(session);
     }
@@ -459,7 +473,7 @@ export class StartRun {
       role: run.role,
       cwd: prepared.cwd,
       firstMessage: prepared.firstMessage,
-      ...(session.claudeSessionId === null ? {} : { resumeSessionId: session.claudeSessionId }),
+      ...(session.providerSessionId === null ? {} : { resumeSessionId: session.providerSessionId }),
       // The owner may switch a task to another model; it applies from the run that starts next.
       model:
         run.role === 'worker'

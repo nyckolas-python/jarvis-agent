@@ -40,7 +40,8 @@ const session = (patch: Partial<SessionDto> = {}): SessionDto => ({
   threadId: 'th-1',
   model: 'sonnet',
   status: 'running',
-  claudeSessionId: 'cli-abc',
+  provider: 'claude',
+  providerSessionId: 'cli-abc',
   stalled: false,
   runs: [run()],
   ...patch,
@@ -105,6 +106,7 @@ describe('SessionPage', () => {
     );
     expect(crumbs.getByText('Run 1')).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('cli-abc')).toBeInTheDocument();
+    expect(screen.getByText('claude')).toBeInTheDocument();
     expect(screen.getByText('Sonnet')).toBeInTheDocument();
 
     const summary = screen.getByRole('region', { name: 'Run summary' });

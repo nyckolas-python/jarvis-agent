@@ -36,6 +36,7 @@ const toDomain = (row: Row): Task => ({
         },
   held: row.held,
   model: row.model as TaskModel | null,
+  provider: row.provider as Task['provider'],
 });
 
 /** `ord` is assigned by the database on first insert and never rewritten. */
@@ -61,6 +62,7 @@ const toValues = (task: Task): Omit<typeof tasks.$inferInsert, 'ord'> => ({
   targetRepoHost: task.targetRepo?.host ?? null,
   held: task.held,
   model: task.model,
+  provider: task.provider,
 });
 
 const active = notInArray(tasks.stage, [...TERMINAL]);

@@ -284,7 +284,7 @@ describe('GetSession / GetRunEvents', () => {
     });
     expect(session.runs.map((r) => [r.id, r.status])).toEqual([['r-2', 'running']]);
     const spec = SessionDtoSchema.parse(await app.getSession.execute('s-1'));
-    expect(spec.claudeSessionId).toBe('claude-1');
+    expect(spec.providerSessionId).toBe('claude-1');
     expect(spec.runs.map((r) => [r.id, r.status])).toEqual([['r-1', 'completed']]);
   });
 

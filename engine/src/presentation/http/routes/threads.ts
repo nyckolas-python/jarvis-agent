@@ -10,6 +10,8 @@ interface IdParams {
 /** SLK-01, SLK-02, ADM-01: the chat's threads and the owner's messages. */
 export function threadRoutes(app: Application): FastifyPluginAsync {
   return async (http) => {
+    http.get('/providers', () => app.getProviders.execute());
+
     http.get('/threads', () => app.getThreads.execute());
 
     http.get<{ Params: IdParams }>('/threads/:id', (request) =>
@@ -17,17 +19,26 @@ export function threadRoutes(app: Application): FastifyPluginAsync {
     );
 
     http.post('/threads', async (request, reply) => {
-      const { text, attachmentIds } = parse(PostMessageBodySchema, request.body);
-      const posted = await app.postOwnerMessage.execute({ text, attachmentIds });
+      const { text, attachmentIds, provider } = parse(PostMessageBodySchema, request.body);
+      const posted = await app.postOwnerMessage.execute({
+        text,
+        attachmentIds,
+        ...(provider === undefined ? {} : { provider }),
+      });
       const thread = await app.getThread.execute(posted.threadId);
       return reply.code(201).send(thread);
     });
 
     http.post<{ Params: IdParams }>('/threads/:id/messages', async (request, reply) => {
-      const { text, attachmentIds } = parse(PostMessageBodySchema, request.body);
+      const { text, attachmentIds, provider } = parse(PostMessageBodySchema, request.body);
       // A message for an unknown thread is a 404, not a foreign-key failure.
       await app.getThread.execute(request.params.id);
-      await app.postOwnerMessage.execute({ threadId: request.params.id, text, attachmentIds });
+      await app.postOwnerMessage.execute({
+        threadId: request.params.id,
+        text,
+        attachmentIds,
+        ...(provider === undefined ? {} : { provider }),
+      });
       return reply.code(204).send();
     });
 

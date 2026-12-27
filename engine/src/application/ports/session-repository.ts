@@ -1,13 +1,18 @@
+import type { ProviderName } from '@jarvis/shared';
 import type { Role } from '@jarvis/shared';
 
-/** One Claude CLI session: a dispatcher session per thread, a worker session per task. */
+/** One CLI session of a provider: a dispatcher session per thread, a worker session per task. */
 export interface Session {
   readonly id: string;
   readonly role: Role;
   readonly threadId: string;
   readonly taskId: string | null;
-  /** The CLI's own session id, used with `--resume`; null before the first run reports it. */
-  readonly claudeSessionId: string | null;
+  readonly provider: ProviderName;
+  /**
+   * The provider's own session id, used to resume it; null before the first run reports it.
+   * A session is resumed only by the provider that made it.
+   */
+  readonly providerSessionId: string | null;
 }
 
 export interface SessionRepository {

@@ -25,6 +25,7 @@ export const keys = {
   models: ['models'] as const,
   overview: ['overview'] as const,
   config: ['config'] as const,
+  providers: ['providers'] as const,
   connections: ['connections'] as const,
   capabilities: {
     all: ['capabilities'] as const,

@@ -1,6 +1,12 @@
-import type { AttachmentDto } from '@jarvis/shared';
-import { createThread, routeOwnerMessage, type OwnerMessageRoute } from '../../domain/index.js';
-import { InvalidInputError } from '../errors.js';
+import type { AttachmentDto, ProviderName } from '@jarvis/shared';
+import {
+  createThread,
+  executorsOf,
+  routeOwnerMessage,
+  type OwnerMessageRoute,
+  type Provider,
+} from '../../domain/index.js';
+import { ForbiddenError, InvalidInputError, NotFoundError } from '../errors.js';
 import { FILES_ONLY_ANSWER, FILES_ONLY_TITLE } from './files-only.js';
 import type { AttachmentStore } from '../ports/attachment-store.js';
 import type { ConfigProvider } from '../ports/config-provider.js';
@@ -38,6 +44,7 @@ export class PostOwnerMessage {
       readonly answerDecision: AnswerDecision;
       readonly attachments: AttachmentStore;
       readonly config: ConfigProvider;
+      readonly providerRegistry: readonly Provider[];
     },
   ) {}
 
@@ -46,6 +53,8 @@ export class PostOwnerMessage {
     readonly threadId?: string;
     readonly text: string;
     readonly attachmentIds?: readonly string[];
+    /** The executor for the thread's next task; absent keeps the earlier choice. */
+    readonly provider?: ProviderName;
   }): Promise<PostedOwnerMessage> {
     const attachmentIds = input.attachmentIds ?? [];
     const { maxPerMessage } = this.deps.config.current().attachments;
@@ -58,12 +67,20 @@ export class PostOwnerMessage {
     if (new Set(attachmentIds).size !== attachmentIds.length) {
       throw new InvalidInputError('The same attachment is named twice');
     }
+    const { provider } = input;
+    if (
+      provider !== undefined &&
+      !executorsOf(this.deps.providerRegistry).some((executor) => executor.name === provider)
+    ) {
+      throw new InvalidInputError(`Provider "${provider}" cannot execute tasks`);
+    }
 
     let claimedIn: string | null = null;
     let posted: PostedOwnerMessage;
     try {
       posted = await transact(this.deps, async (tx, outbox) => {
         const threadId = input.threadId ?? (await this.openThread(tx, outbox, input.text));
+        if (provider !== undefined) await this.choose(tx, outbox, threadId, provider);
         // Copy before the commit: a refused id or a rollback leaves the uploads usable (ATT-10).
         let attachments: readonly AttachmentDto[] = [];
         if (attachmentIds.length > 0) {
@@ -81,6 +98,22 @@ export class PostOwnerMessage {
       await this.quietly(() => this.deps.attachments.releasePending(attachmentIds));
     }
     return posted;
+  }
+
+  private async choose(
+    tx: Repositories,
+    outbox: Outbox,
+    threadId: string,
+    provider: ProviderName,
+  ): Promise<void> {
+    // Locked first: a task being created right now is visible once the lock is ours.
+    const thread = await tx.threads.lock(threadId);
+    if (thread === null) throw new NotFoundError('thread', threadId);
+    if ((await tx.tasks.activeForThread(threadId)) !== null) {
+      throw new ForbiddenError(`thread ${threadId} has an active task; its executor is fixed`);
+    }
+    await tx.threads.save({ ...thread, provider });
+    outbox.threadChanged(threadId);
   }
 
   private async quietly(action: () => Promise<void>): Promise<void> {

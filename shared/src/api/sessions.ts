@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ProviderNameSchema } from '../review.js';
 import {
   IsoDateSchema,
   ModelUsageSchema,
@@ -51,7 +52,9 @@ export const SessionDtoSchema = z.object({
   threadId: z.string(),
   model: z.string(),
   status: SessionStatusSchema,
-  claudeSessionId: z.string().nullable(),
+  provider: ProviderNameSchema,
+  /** The provider's own session id, used to resume it. */
+  providerSessionId: z.string().nullable(),
   /** No events for longer than `limits.stallMinutes` (DSP-09). */
   stalled: z.boolean(),
   runs: z.array(RunDtoSchema),

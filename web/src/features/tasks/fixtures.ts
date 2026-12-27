@@ -13,6 +13,7 @@ export const task = (patch: Partial<TaskDto> = {}): TaskDto => ({
   working: false,
   held: false,
   model: null,
+  provider: 'claude',
   waitingFor: '—',
   branch: 'jarvis/T-12',
   prNumber: null,

@@ -1,3 +1,4 @@
+import { DEFAULT_PROVIDER } from '../../domain/index.js';
 import type { OverviewDto, RunEvent } from '@jarvis/shared';
 import { isActive, isStalled, toMs, type Run, type Task } from '../../domain/index.js';
 import type { Clock } from '../ports/clock.js';
@@ -58,7 +59,7 @@ export class GetOverview {
         withCards: new Set(await tx.messages.threadsWithOpenCards()),
         watches: await tx.watches.listActive(),
         recent: await tx.journal.recent(RECENT_EVENTS),
-        subscription: await tx.subscriptionLimits.get(),
+        subscription: await tx.providerLimits.get(DEFAULT_PROVIDER),
         archived: new Set(
           (await tx.threads.list()).filter((t) => t.archivedAt !== null).map((t) => t.id),
         ),

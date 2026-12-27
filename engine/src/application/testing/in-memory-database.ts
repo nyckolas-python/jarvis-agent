@@ -30,7 +30,7 @@ export interface Tables {
   /** Oldest first. */
   reviewRounds: ReviewRound[];
   reviewFindings: ReviewFinding[];
-  subscriptionLimits: SubscriptionLimits | null;
+  providerLimits: Map<string, SubscriptionLimits>;
 }
 
 function emptyTables(): Tables {
@@ -47,7 +47,7 @@ function emptyTables(): Tables {
     budgetResets: [],
     reviewRounds: [],
     reviewFindings: [],
-    subscriptionLimits: null,
+    providerLimits: new Map(),
   };
 }
 

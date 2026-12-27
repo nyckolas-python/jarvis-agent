@@ -4,6 +4,7 @@ import {
   ArtifactDtoSchema,
   CapabilitiesSchema,
   ConfigDtoSchema,
+  ProvidersDtoSchema,
   ConnectionsDtoSchema,
   ModelsDtoSchema,
   OverviewDtoSchema,
@@ -102,6 +103,10 @@ export const useOverview = () =>
 
 export const useConfig = () =>
   useQuery({ queryKey: keys.config, queryFn: () => get('/config', ConfigDtoSchema) });
+
+/** `GET /api/providers`: who can execute a task. */
+export const useProviders = () =>
+  useQuery({ queryKey: keys.providers, queryFn: () => get('/providers', ProvidersDtoSchema) });
 
 const MODELS_STALE_MS = 60_000;
 

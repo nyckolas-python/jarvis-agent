@@ -25,6 +25,7 @@ const toDomain = (row: Row): Thread => ({
   createdAt: toIso(row.createdAt),
   updatedAt: toIso(row.updatedAt),
   archivedAt: row.archivedAt === null ? null : toIso(row.archivedAt),
+  provider: row.provider as Thread['provider'],
 });
 
 const toRow = (thread: Thread): Row => ({
@@ -33,6 +34,7 @@ const toRow = (thread: Thread): Row => ({
   createdAt: toDate(thread.createdAt),
   updatedAt: toDate(thread.updatedAt),
   archivedAt: thread.archivedAt === null ? null : toDate(thread.archivedAt),
+  provider: thread.provider,
 });
 
 export class PgThreadRepository implements ThreadRepository {
@@ -40,6 +42,16 @@ export class PgThreadRepository implements ThreadRepository {
 
   async get(id: string): Promise<Thread | null> {
     const [row] = await this.db.select().from(threads).where(eq(threads.id, id));
+    return row === undefined ? null : toDomain(row);
+  }
+
+  async lock(id: string): Promise<Thread | null> {
+    // `no key update`: rows that only reference the thread can still be inserted.
+    const [row] = await this.db
+      .select()
+      .from(threads)
+      .where(eq(threads.id, id))
+      .for('no key update');
     return row === undefined ? null : toDomain(row);
   }
 

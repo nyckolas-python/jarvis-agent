@@ -192,6 +192,7 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
   const capabilities = new FakeCapabilityCatalog(ownerPlugin);
 
   const application = createApplication({
+    providerRegistry: [{ name: 'claude', label: 'Claude', capabilities: ['execute'] }],
     ...(options.redact === undefined ? {} : { redact: options.redact }),
     uow,
     ids,

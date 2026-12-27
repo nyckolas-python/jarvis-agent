@@ -144,8 +144,12 @@ function SessionView({ session }: { session: SessionDto }) {
             <dd title={session.model}>{modelLabel(session.model)}</dd>
           </div>
           <div>
+            <dt>Provider</dt>
+            <dd>{session.provider}</dd>
+          </div>
+          <div>
             <dt>CLI session</dt>
-            <dd className={styles.mono}>{session.claudeSessionId ?? '—'}</dd>
+            <dd className={styles.mono}>{session.providerSessionId ?? '—'}</dd>
           </div>
           <div>
             <dt>Runs</dt>

@@ -406,6 +406,14 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
   });
 
   const app = createApplication({
+    // The adapter wired above (`runner`) is what makes a provider an executor.
+    providerRegistry: [
+      {
+        name: 'claude',
+        label: 'Claude',
+        capabilities: ['review', 'execute', 'resume', 'approvals', 'limits'],
+      },
+    ],
     redact,
     uow: new PgUnitOfWork(createDatabase(pool)),
     ids: new CryptoIdGenerator(),

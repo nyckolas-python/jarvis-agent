@@ -25,6 +25,7 @@ const TABLES = [
   'tasks',
   'threads',
   'budget_resets',
+  'provider_limits',
 ] as const;
 
 /** Throws unless the URL points at a database whose name ends in `_test`. */

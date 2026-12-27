@@ -47,7 +47,8 @@ export class GetSession {
         threadId: session.threadId,
         model: models[session.role],
         status: statusOf(runs, awaiting),
-        claudeSessionId: session.claudeSessionId,
+        provider: session.provider,
+        providerSessionId: session.providerSessionId,
         stalled: lastActivity !== null && isStalled(lastActivity, now, limits),
         runs: runs.map((run) =>
           toRunDto(run, {

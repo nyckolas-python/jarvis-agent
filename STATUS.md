@@ -20,6 +20,9 @@ and is half-provisioned, and the laptop sleeps mid-task, so the always-on run is
 
 ## Done
 
+- **Executor provider, stage E2** (2026-12-27, ADR-0038): the provider is stored on thread, task, session and
+  run; limits are kept per provider; the composer offers the executors. Only `claude` executes. Next: the
+  sandbox (E3), then `codex` and `agy` adapters. The migrations are verified by `test:int` in CI only.
 - **Bitbucket Cloud as a second code host** (2026-12-24, ADR-0036): clone, draft PR, statuses, Pipelines logs
   and re-run, review comments; `bitbucket:<workspace>/<repo>` in `repos.allow`. Tested against a fake API only.
   Next: create the Bitbucket token on the server, run one real task, and confirm the API answers as assumed.

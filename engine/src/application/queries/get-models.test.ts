@@ -17,6 +17,7 @@ async function runWith(
       role: 'worker',
       threadId: task.threadId,
       taskId: task.id,
+      provider: 'claude',
       status: 'completed',
       startedAt,
       finishedAt: startedAt,

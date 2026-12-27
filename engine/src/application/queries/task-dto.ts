@@ -26,6 +26,7 @@ export function toTaskDto(
     working: facts.working.has(task.id),
     held: task.held,
     model: task.model,
+    provider: task.provider,
     waitingFor: facts.waitingFor,
     branch: task.branch,
     prNumber: task.pr?.number ?? null,
