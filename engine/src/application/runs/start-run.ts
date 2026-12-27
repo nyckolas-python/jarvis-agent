@@ -1,6 +1,7 @@
 import { baseBranchOf } from '@jarvis/shared';
 import { join } from 'node:path';
-import { repoSlug,
+import {
+  repoSlug,
   acceptsFollowUp,
   ciState,
   assignWorkerSession,

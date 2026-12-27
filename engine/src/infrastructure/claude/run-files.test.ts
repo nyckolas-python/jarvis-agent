@@ -11,7 +11,9 @@ import {
   PLAYWRIGHT_BROWSER_VERSION,
   PLAYWRIGHT_MCP,
   playwrightToolName,
-  writeRunFiles, buildWorkerSettings } from './run-files.js';
+  writeRunFiles,
+  buildWorkerSettings,
+} from './run-files.js';
 import { specOf } from './spec-fixture.js';
 
 const REPO_AGENT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../agent');

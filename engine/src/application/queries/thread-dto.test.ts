@@ -4,7 +4,13 @@ import { toThreadDto } from './thread-dto.js';
 
 const AT = '2026-01-01T10:00:00.000Z';
 const thread = createThread({ id: 'th-1', title: 'Add login', at: AT });
-const task = createTask({ id: 'T-1', threadId: 'th-1', title: 'Add login', branch: 'jarvis/T-1', at: AT });
+const task = createTask({
+  id: 'T-1',
+  threadId: 'th-1',
+  title: 'Add login',
+  branch: 'jarvis/T-1',
+  at: AT,
+});
 const none = new Set<string>();
 const dflt = { owner: 'acme', name: 'app' };
 
@@ -32,6 +38,9 @@ describe('toThreadDto repo and branch', () => {
   });
 
   it('is null for both without a task, whatever the default', () => {
-    expect(toThreadDto(thread, null, false, none, dflt)).toMatchObject({ repo: null, branch: null });
+    expect(toThreadDto(thread, null, false, none, dflt)).toMatchObject({
+      repo: null,
+      branch: null,
+    });
   });
 });

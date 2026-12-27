@@ -101,8 +101,7 @@ export const TaskStatsSummarySchema = z.object({
 });
 export type TaskStatsSummary = z.infer<typeof TaskStatsSummarySchema>;
 
-const listOf = <T extends z.ZodType>(item: T) =>
-  z.object({ items: z.array(item), omitted: Count });
+const listOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), omitted: Count });
 
 export const TaskStatsRunsSchema = z.object({
   ok: z.literal(true),
@@ -214,7 +213,8 @@ export type TaskStatsRuns = z.infer<typeof TaskStatsRunsSchema>;
 export type TaskStatsQuestions = z.infer<typeof TaskStatsQuestionsSchema>;
 export type TaskStatsRounds = z.infer<typeof TaskStatsRoundsSchema>;
 export type TaskStatsErrors = z.infer<typeof TaskStatsErrorsSchema>;
-export type TaskStatsSection = TaskStatsRuns | TaskStatsQuestions | TaskStatsRounds | TaskStatsErrors;
+export type TaskStatsSection =
+  TaskStatsRuns | TaskStatsQuestions | TaskStatsRounds | TaskStatsErrors;
 
 const CauseSchema = z.object({ cause: z.string(), count: Count, hours: Hours });
 
@@ -249,8 +249,6 @@ export const PeriodStatsSchema = z.object({
     z.object({ cause: z.string(), count: Count, reasons: z.array(z.string()) }),
   ),
   stopReasons: CountMap,
-  toolFailures: z.array(
-    z.object({ tool: z.string(), errors: Count, refusals: Count }),
-  ),
+  toolFailures: z.array(z.object({ tool: z.string(), errors: Count, refusals: Count })),
 });
 export type PeriodStats = z.infer<typeof PeriodStatsSchema>;

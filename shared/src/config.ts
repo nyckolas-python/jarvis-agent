@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ProviderNameSchema } from './review.js';
 
 const positiveInt = (fallback: number) => z.number().int().min(1).default(fallback);
 const positiveNumber = (fallback: number) => z.number().positive().default(fallback);
@@ -40,6 +41,17 @@ export type ClaudeAiConnector = z.infer<typeof ClaudeAiConnectorSchema>;
 
 /** The names `git check-ref-format --branch` accepts; the value ends up in git argument lists. */
 const BAD_BRANCH = /^[-/]|[/.]$|\/\/|\.\.|@\{|^@$|(^|\/)\.|\.lock(\/|$)|[\s~^:?*[\\\p{Cc}]/u;
+
+/** Who reviews one focus. Providers other than `claude` arrive with their sandbox (ADR-0037). */
+const reviewerSlot = z
+  .strictObject({
+    provider: ProviderNameSchema.default('claude').refine(
+      (provider) => provider === 'claude',
+      'only the claude provider is supported yet; codex and agy need their sandbox first (ADR-0037)',
+    ),
+    model: modelName.default('opus'),
+  })
+  .prefault({});
 
 export const JarvisConfigSchema = z.strictObject({
   repo: z.strictObject({
@@ -125,6 +137,11 @@ export const JarvisConfigSchema = z.strictObject({
   models: z
     .strictObject({ dispatcher: modelName, worker: modelName, reviewer: modelName })
     .prefault({}),
+  /**
+   * ADR-0037: cross-review run by the engine (`run_review`). Without this section nothing changes:
+   * the worker's own reviewer subagent stays the gate.
+   */
+  review: z.strictObject({ spec: reviewerSlot, bugs: reviewerSlot }).optional(),
   allowlist: z
     .strictObject({
       githubReviewers: z.array(z.string().min(1)).default([]),

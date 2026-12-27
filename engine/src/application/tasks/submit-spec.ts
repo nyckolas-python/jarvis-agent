@@ -58,7 +58,9 @@ export class SubmitSpec {
   private async explainIsCurrent(taskId: string): Promise<boolean> {
     const page = await this.deps.artifacts.readExplain(taskId);
     if (page === null) return false;
-    const files = await Promise.all(REVIEWED_ARTIFACTS.map((name) => this.deps.artifacts.read(taskId, name)));
+    const files = await Promise.all(
+      REVIEWED_ARTIFACTS.map((name) => this.deps.artifacts.read(taskId, name)),
+    );
     return files.every((file) => file.updatedAt !== null && page.updatedAt >= file.updatedAt);
   }
 

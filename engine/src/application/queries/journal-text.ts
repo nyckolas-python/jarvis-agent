@@ -121,7 +121,10 @@ export function describeJournalEvent(event: TaskEvent): JournalText {
       };
     case 'checks_fixed':
       if (data['source'] === 'base_refresh') {
-        return { text: `Checks updated from ${str(data, 'base') || 'main'}: ${commandList(data)}`, group: 'ci' };
+        return {
+          text: `Checks updated from ${str(data, 'base') || 'main'}: ${commandList(data)}`,
+          group: 'ci',
+        };
       }
       return {
         text: `Checks fixed by the owner's approval: ${commandList(data)}${

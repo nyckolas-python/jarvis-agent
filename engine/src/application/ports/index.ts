@@ -41,6 +41,14 @@ export type { RepoResolver } from './repo-resolver.js';
 export type { QueuedWorkerRun, RunCoordinator, WorkerRunReason } from './run-coordinator.js';
 export type { RunRepository, RunTotals, ToolFailure, UsageBreakdown } from './run-repository.js';
 export { JARVIS_REFUSAL_OK, JARVIS_REFUSAL_REASON, JARVIS_TOOL_PREFIX } from './run-repository.js';
+export type {
+  ModelFailure,
+  ModelProvider,
+  ModelProviders,
+  ModelRequest,
+  ModelResult,
+} from './model-provider.js';
+export type { RecurringFinding, ReviewRepository } from './review-repository.js';
 export type { Session, SessionRepository } from './session-repository.js';
 export type { TaskRepository } from './task-repository.js';
 export type { ThreadRepository } from './thread-repository.js';
