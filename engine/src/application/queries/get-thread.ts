@@ -11,12 +11,10 @@ import { workingTasks } from './working-tasks.js';
 
 /** `GET /api/threads/:id`: the thread with its messages, oldest first. */
 export class GetThread {
-  constructor(
-    private readonly deps: {
-      readonly uow: UnitOfWork;
-      readonly repos: Pick<RepoResolver, 'defaultRepo'>;
-    },
-  ) {}
+  constructor(private readonly deps: {
+    readonly uow: UnitOfWork;
+    readonly repos: Pick<RepoResolver, 'defaultRepo'>;
+  }) {}
 
   execute(id: string): Promise<ThreadDetailDto> {
     return this.deps.uow.run(async (tx) => {
@@ -27,13 +25,7 @@ export class GetThread {
       const hasOpenCard = messages.some((m) => isCard(m) && !isAnswered(m));
       const running = (await tx.runs.listRunning()).find((run) => run.threadId === id);
       return {
-        ...toThreadDto(
-          thread,
-          task,
-          hasOpenCard,
-          await workingTasks(tx),
-          this.deps.repos.defaultRepo(),
-        ),
+        ...toThreadDto(thread, task, hasOpenCard, await workingTasks(tx), this.deps.repos.defaultRepo()),
         dispatcherSessionId: (await tx.sessions.dispatcherOf(id))?.id ?? null,
         dispatcherBusy: await tx.runs.dispatcherBusy(id),
         activeRun:

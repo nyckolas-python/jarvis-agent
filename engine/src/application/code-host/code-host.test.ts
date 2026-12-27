@@ -224,10 +224,7 @@ describe('PollPullRequests: CI result', () => {
     const app = buildTestApp();
     const { task } = await openPr(app);
 
-    await poll(
-      app,
-      snapshot({ checks: [check(1, 'test', 'success'), check(2, 'lint', 'success')] }),
-    );
+    await poll(app, snapshot({ checks: [check(1, 'test', 'success'), check(2, 'lint', 'success')] }));
     await poll(
       app,
       snapshot({

@@ -8,12 +8,10 @@ import { workingTasks } from './working-tasks.js';
 
 /** `GET /api/threads`: threads waiting for the owner first, then the most recently active (SLK list). */
 export class GetThreads {
-  constructor(
-    private readonly deps: {
-      readonly uow: UnitOfWork;
-      readonly repos: Pick<RepoResolver, 'defaultRepo'>;
-    },
-  ) {}
+  constructor(private readonly deps: {
+    readonly uow: UnitOfWork;
+    readonly repos: Pick<RepoResolver, 'defaultRepo'>;
+  }) {}
 
   execute(): Promise<ThreadDto[]> {
     return this.deps.uow.run(async (tx) => {

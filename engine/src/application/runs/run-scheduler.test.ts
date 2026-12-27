@@ -581,11 +581,9 @@ describe('RunScheduler auto-continue', () => {
 
       expect(a.runner.live).toEqual([]);
       expect(await a.scheduler.isQueued(taskId)).toBe(true);
-      expect(
-        systemTexts(a, thread.id).some((t) =>
-          t.includes('continues by itself after the limit resets'),
-        ),
-      ).toBe(true);
+      expect(systemTexts(a, thread.id).some((t) => t.includes('continues by itself after the limit resets'))).toBe(
+        true,
+      );
 
       a.clock.advanceMinutes(30);
       await a.scheduler.resumeQueued();
@@ -611,9 +609,7 @@ describe('RunScheduler auto-continue', () => {
 
       expect(a.runner.processes).toHaveLength(4);
       expect(a.runner.live).toEqual([]);
-      expect(systemTexts(a, thread.id).at(-1)).toContain(
-        'hit the subscription limit 3 times in a row',
-      );
+      expect(systemTexts(a, thread.id).at(-1)).toContain('hit the subscription limit 3 times in a row');
     });
 
     it('an owner message cancels the wait and starts the run now', async () => {
