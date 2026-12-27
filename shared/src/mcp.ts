@@ -288,6 +288,7 @@ export const toolsByRole = {
     'propose_checks',
     'open_pr',
     'pr_status',
+    'run_review',
     'log_note',
     'post_update',
     'start_dev_server',
