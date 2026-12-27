@@ -102,6 +102,11 @@ describe('ClaudeModelProvider', () => {
     expect(readAnswer(line, '')).toMatchObject({ status });
   });
 
+  it('reports when the quota resets', () => {
+    const line = JSON.stringify({ is_error: true, result: "You've hit your limit · resets 3pm" });
+    expect(readAnswer(line, '')).toMatchObject({ status: 'quota', resetsAt: '3pm' });
+  });
+
   it('calls an answer without structured output malformed', () => {
     expect(readAnswer(JSON.stringify({ result: 'looks fine' }), '')).toMatchObject({
       status: 'malformed',

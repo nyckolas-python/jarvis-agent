@@ -12,6 +12,8 @@ export interface ModelRequest {
   readonly jsonSchema: Readonly<Record<string, unknown>>;
   readonly model: string;
   readonly timeoutMs: number;
+  /** Aborted when nobody waits for the answer any more. */
+  readonly signal?: AbortSignal;
 }
 
 export type ModelFailure = 'not_logged_in' | 'quota' | 'malformed' | 'timeout' | 'unavailable';

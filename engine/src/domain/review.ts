@@ -141,6 +141,15 @@ export function applyRound(input: {
   const { taskId, number, existing, answers } = input;
   const before = new Map(existing.map((f) => [f.id, f]));
   const findings = existing.map((f) => (f.status === 'open' ? concluded(f, answers, number) : f));
+  // The surviving finding takes the severity of what was folded into it, so no `must` is lost.
+  for (const [i, f] of findings.entries()) {
+    if (f.status !== 'duplicate' || before.get(f.id)?.status !== 'open') continue;
+    const at = findings.findIndex((target) => target.id === f.duplicateOf);
+    const target = findings[at];
+    if (at !== i && target !== undefined) {
+      findings[at] = { ...target, severity: worst(target.severity, f.severity) };
+    }
+  }
   let seq = Math.max(0, ...existing.map((f) => findingSeq(f.id)));
 
   for (const { role, provider, model, answer } of answers) {
@@ -170,6 +179,12 @@ export function applyRound(input: {
       findings[at] = {
         ...known,
         severity: worst(known.severity, reported.severity),
+        startLine: Math.min(known.startLine, reported.startLine),
+        endLine: Math.max(known.endLine, reported.endLine),
+        // Two reports at one place may be two problems: neither text is dropped.
+        description: known.description.includes(reported.description)
+          ? known.description
+          : `${known.description}\nAlso (${role}): ${reported.description}`,
         status: 'open',
         lastRound: number,
         reopened: known.reopened || before.get(known.id)?.status === 'fixed',

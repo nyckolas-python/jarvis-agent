@@ -53,6 +53,36 @@ describe('findings register', () => {
     expect(verdictOf(findings)).toBe('fail');
   });
 
+  it('keeps both texts and the wider lines of a merged report', () => {
+    const [finding] = round(
+      1,
+      [],
+      answer({ findings: [report({ description: 'rounding' })] }),
+      answer({ findings: [report({ startLine: 11, endLine: 15, description: 'null' })] }),
+    );
+    expect(finding).toMatchObject({
+      startLine: 10,
+      endLine: 15,
+      description: 'rounding\nAlso (bugs): null',
+    });
+  });
+
+  it('gives the surviving finding the severity of its duplicate', () => {
+    const two = round(
+      1,
+      [],
+      answer({ findings: [report({ severity: 'consider' })] }),
+      answer({ findings: [report({ file: 'b.ts' })] }),
+    );
+    const merged = answer({
+      conclusions: [
+        { id: 'F-1', conclusion: 'still_present', duplicateOf: null },
+        { id: 'F-2', conclusion: 'duplicate_of', duplicateOf: 'F-1' },
+      ],
+    });
+    expect(verdictOf(round(2, two, merged, merged))).toBe('fail');
+  });
+
   it('keeps a finding open while any reviewer still sees it', () => {
     const [finding] = round(2, first(), says('fixed'), says('still_present'));
     expect(finding).toMatchObject({ id: 'F-1', status: 'open', firstRound: 1, lastRound: 2 });

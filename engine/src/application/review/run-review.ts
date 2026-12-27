@@ -26,6 +26,7 @@ import type { ConfigProvider } from '../ports/config-provider.js';
 import type { ModelFailure, ModelProvider, ModelProviders } from '../ports/model-provider.js';
 import type { RecurringFinding } from '../ports/review-repository.js';
 import type { WorktreeManager } from '../ports/worktree-manager.js';
+import type { LiveRuns } from '../runs/live-runs.js';
 import type { RunIdentity } from '../run-identity.js';
 import type { TaskDeps } from '../tasks/deps.js';
 import { loadWorkerTask } from '../tasks/guards.js';
@@ -42,6 +43,7 @@ export interface RunReviewDeps extends TaskDeps {
   readonly branchPublisher: BranchPublisher;
   readonly artifacts: ArtifactStore;
   readonly providers: ModelProviders;
+  readonly liveRuns: LiveRuns;
 }
 
 export interface ReviewerFailure {
@@ -115,14 +117,18 @@ export class RunReview {
       return refuse('already_running', 'A review of this task is running; wait for it.');
     }
     this.running.add(taskId);
+    // A cancelled or ended worker run takes its reviewers with it.
+    const abort = new AbortController();
+    const unsubscribe = this.deps.liveRuns.onEnd(identity.runId, () => abort.abort());
     try {
-      return await this.run(identity);
+      return await this.run(identity, abort.signal);
     } finally {
+      unsubscribe();
       this.running.delete(taskId);
     }
   }
 
-  private async run(identity: RunIdentity): Promise<RunReviewResult> {
+  private async run(identity: RunIdentity, signal: AbortSignal): Promise<RunReviewResult> {
     const { deps } = this;
     const config: JarvisConfig = deps.config.current();
     const review = config.review;
@@ -164,7 +170,10 @@ export class RunReview {
     const headSha = await deps.branchPublisher.headSha(task.id);
     const worktree = await worktreeFor(deps.worktrees, task);
     const spec = (await deps.artifacts.read(task.id, 'spec.md')).content;
-    const diff = await deps.branchPublisher.diff(task.id, base);
+    // A diff too large for git's output buffer must not block the review: name the files instead.
+    const diff = await deps.branchPublisher
+      .diff(task.id, base)
+      .catch(() => `The diff is too large. Read these files:\n${status.changedFiles.join('\n')}`);
     const open = findings.filter((f) => f.status === 'open');
     const openIds = open.map((f) => f.id);
     const startedAt = deps.clock.now();
@@ -177,6 +186,7 @@ export class RunReview {
           cwd: worktree.path,
           prompt: reviewerPrompt({ role, spec, diff, open }),
           openIds,
+          signal,
         }),
       ),
     );
@@ -210,7 +220,7 @@ export class RunReview {
     const recurring = await transact(deps, async (tx, outbox) => {
       await tx.reviews.addRound(round);
       if (complete) await tx.reviews.saveFindings(next);
-      await deps.writer.note(tx, task.id, 'review_round', 'system', {
+      await deps.writer.note(tx, task.id, 'cross_review_round', 'system', {
         number,
         status: round.status,
         verdict,
@@ -250,8 +260,9 @@ export class RunReview {
     readonly cwd: string;
     readonly prompt: string;
     readonly openIds: readonly string[];
+    readonly signal: AbortSignal;
   }): Promise<Outcome> {
-    const { role, provider, model, cwd, prompt, openIds } = input;
+    const { role, provider, model, cwd, prompt, openIds, signal } = input;
     const adapter: ModelProvider | undefined = this.deps.providers[provider];
     let tokens = NO_TOKENS;
     let failure: ReviewerFailure = {
@@ -271,6 +282,7 @@ export class RunReview {
         jsonSchema,
         model,
         timeoutMs: REVIEW_TIMEOUT_MS,
+        signal,
       });
       tokens = add(tokens, result.tokens);
       if (result.status === 'ok') {
@@ -292,7 +304,7 @@ export class RunReview {
           ...(resetsAt === undefined ? {} : { resetsAt }),
         };
       }
-      if (!RETRIED.has(failure.reason)) break;
+      if (signal.aborted || !RETRIED.has(failure.reason)) break;
       correction =
         failure.reason === 'malformed'
           ? `\n\nYour previous answer was rejected: ${failure.detail}`

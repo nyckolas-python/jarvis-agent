@@ -369,6 +369,7 @@ export function createApplication(ports: ApplicationPorts): Application {
       branchPublisher: ports.branchPublisher,
       artifacts,
       providers: ports.providers ?? {},
+      liveRuns,
     }),
     openPr: new OpenPr({
       ...deps,

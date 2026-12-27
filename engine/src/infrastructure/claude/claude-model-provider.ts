@@ -78,6 +78,12 @@ function tokensOf(usage: unknown): TokenUsage | null {
   };
 }
 
+/** "… · resets 3pm": the CLI's own words for when the quota comes back. */
+const resetOf = (text: string): { resetsAt?: string } => {
+  const when = /resets? (?:at )?([^\n·.]{1,40})/i.exec(text)?.[1]?.trim();
+  return when === undefined ? {} : { resetsAt: when };
+};
+
 const failureOf = (text: string): ModelFailure =>
   NOT_LOGGED_IN.test(text) ? 'not_logged_in' : QUOTA.test(text) ? 'quota' : 'unavailable';
 
@@ -97,7 +103,7 @@ export function readAnswer(stdout: string, stderr: string): ModelResult {
   const tokens = tokensOf(line['usage']);
   const text = typeof line['result'] === 'string' ? line['result'] : String(line['subtype']);
   if (line['is_error'] === true) {
-    return { status: failureOf(text), detail: text.slice(0, 500), tokens };
+    return { status: failureOf(text), detail: text.slice(0, 500), tokens, ...resetOf(text) };
   }
   if (line['structured_output'] === undefined) {
     return { status: 'malformed', detail: 'the answer carries no structured output', tokens };
@@ -134,6 +140,8 @@ export class ClaudeModelProvider implements ModelProvider {
         timedOut = true;
         kill();
       }, request.timeoutMs);
+      request.signal?.addEventListener('abort', kill, { once: true });
+      if (request.signal?.aborted) kill();
       child.stdout.on('data', (chunk: Buffer) => {
         stdout += chunk.toString();
         if (stdout.length > MAX_OUTPUT_CHARS) kill();
