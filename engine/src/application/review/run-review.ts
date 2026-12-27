@@ -273,7 +273,9 @@ export class RunReview {
     };
     if (adapter === undefined) return { ok: false, tokens, failure };
 
+    // The claude CLI rejects a schema that names the draft 2020-12 meta-schema.
     const jsonSchema = z.toJSONSchema(ReviewerAnswerSchema, { io: 'input' });
+    delete jsonSchema.$schema;
     let correction = '';
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const result = await adapter.run({
