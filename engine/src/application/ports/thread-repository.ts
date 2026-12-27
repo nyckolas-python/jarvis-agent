@@ -2,6 +2,11 @@ import type { Thread } from '../../domain/index.js';
 
 export interface ThreadRepository {
   get(id: string): Promise<Thread | null>;
+  /**
+   * `get` that holds the thread until the transaction ends. Whoever reads the thread's task or
+   * executor in order to write takes it first, so the two cannot interleave.
+   */
+  lock(id: string): Promise<Thread | null>;
   /** Insert or update. */
   save(thread: Thread): Promise<void>;
   /** Every thread, most recently active first. */

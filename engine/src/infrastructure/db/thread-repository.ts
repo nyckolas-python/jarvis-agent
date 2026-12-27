@@ -45,6 +45,16 @@ export class PgThreadRepository implements ThreadRepository {
     return row === undefined ? null : toDomain(row);
   }
 
+  async lock(id: string): Promise<Thread | null> {
+    // `no key update`: rows that only reference the thread can still be inserted.
+    const [row] = await this.db
+      .select()
+      .from(threads)
+      .where(eq(threads.id, id))
+      .for('no key update');
+    return row === undefined ? null : toDomain(row);
+  }
+
   async list(): Promise<readonly Thread[]> {
     const rows = await this.db
       .select()

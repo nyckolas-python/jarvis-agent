@@ -9,7 +9,7 @@ export type RunEventBody = RunEvent extends infer E
   : never;
 
 /**
- * Everything one `claude` process needs to be started. The adapter (infrastructure) turns it into
+ * Everything one agent process needs to be started. The adapter (infrastructure) turns it into
  * argv, environment and run files; the application knows no flags (ADR-0003, ADR-0009).
  */
 export interface RunSpec {

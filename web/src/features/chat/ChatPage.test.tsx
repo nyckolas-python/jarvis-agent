@@ -426,6 +426,31 @@ describe('executor selector', () => {
     );
   });
 
+  it('sends the choice once, not with later messages', async () => {
+    const user = userEvent.setup();
+    const { spy } = renderChat('/chat/th-1', {
+      'GET /api/threads/th-1': detail([], noTask),
+      'POST /api/threads/th-1/messages': { status: 204 },
+      'GET /api/providers': {
+        executors: [
+          { name: 'claude', label: 'Claude', isDefault: true },
+          { name: 'codex', label: 'Codex', isDefault: false },
+        ],
+      },
+    });
+    await user.selectOptions(await executor(), 'codex');
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, 'one{Enter}');
+    await waitFor(() => expect(posts(spy, '/api/threads/th-1/messages')).toHaveLength(1));
+    await user.type(box, 'two{Enter}');
+    await waitFor(() =>
+      expect(posts(spy, '/api/threads/th-1/messages')).toEqual([
+        { text: 'one', provider: 'codex' },
+        { text: 'two' },
+      ]),
+    );
+  });
+
   it("only shows the active task's executor", async () => {
     openThread([], { stage: 'Implementing' });
     expect(await executor()).toBeDisabled();

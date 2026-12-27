@@ -122,6 +122,8 @@ function LoadedThread({ thread }: { thread: ThreadDetailDto }) {
       ...(provider === null || executorLocked ? {} : { provider }),
     };
     post.mutate(body, {
+      // The engine has stored the choice; sending it again could be refused once the task exists.
+      onSuccess: () => setProvider((current) => (current === body.provider ? null : current)),
       onError: () => {
         nextId.current += 1;
         setFailed((list) => [...list, { id: nextId.current, text, files }]);

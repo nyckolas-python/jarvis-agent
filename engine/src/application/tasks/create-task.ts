@@ -109,7 +109,7 @@ export class CreateTask {
     onWorktree: (worktree: Worktree) => void,
   ): Promise<CreatedTask> {
     return transact(this.deps, async (tx, outbox) => {
-      const thread = await tx.threads.get(identity.threadId);
+      const thread = await tx.threads.lock(identity.threadId);
       if (thread === null) throw new NotFoundError('thread', identity.threadId);
       if ((await tx.tasks.activeForThread(thread.id)) !== null) {
         throw new ForbiddenError(`thread ${thread.id} already has an active task`);

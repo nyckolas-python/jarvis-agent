@@ -54,6 +54,7 @@ const byTime = (a: { at: string }, b: { at: string }): number => a.at.localeComp
 class InMemoryThreadRepository implements ThreadRepository {
   constructor(private readonly db: InMemoryDatabase) {}
   get = async (id: string) => this.db.tables.threads.get(id) ?? null;
+  lock = async (id: string) => this.get(id);
   save = async (thread: Parameters<ThreadRepository['save']>[0]) => {
     this.db.tables.threads.set(thread.id, thread);
   };

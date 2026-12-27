@@ -106,11 +106,12 @@ export class PostOwnerMessage {
     threadId: string,
     provider: ProviderName,
   ): Promise<void> {
+    // Locked first: a task being created right now is visible once the lock is ours.
+    const thread = await tx.threads.lock(threadId);
+    if (thread === null) throw new NotFoundError('thread', threadId);
     if ((await tx.tasks.activeForThread(threadId)) !== null) {
       throw new ForbiddenError(`thread ${threadId} has an active task; its executor is fixed`);
     }
-    const thread = await tx.threads.get(threadId);
-    if (thread === null) throw new NotFoundError('thread', threadId);
     await tx.threads.save({ ...thread, provider });
     outbox.threadChanged(threadId);
   }
