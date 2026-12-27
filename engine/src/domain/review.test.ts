@@ -83,6 +83,27 @@ describe('findings register', () => {
     expect(verdictOf(round(2, two, merged, merged))).toBe('fail');
   });
 
+  it('carries a must along a chain of duplicates', () => {
+    const three = round(
+      1,
+      [],
+      answer({ findings: [report({ severity: 'consider' })] }),
+      answer({
+        findings: [report({ file: 'b.ts', severity: 'should' }), report({ file: 'c.ts' })],
+      }),
+    );
+    const chained = answer({
+      conclusions: [
+        { id: 'F-1', conclusion: 'still_present', duplicateOf: null },
+        { id: 'F-2', conclusion: 'duplicate_of', duplicateOf: 'F-1' },
+        { id: 'F-3', conclusion: 'duplicate_of', duplicateOf: 'F-2' },
+      ],
+    });
+    const after = round(2, three, chained, chained);
+    expect(after[0]).toMatchObject({ status: 'open', severity: 'must' });
+    expect(verdictOf(after)).toBe('fail');
+  });
+
   it('keeps a finding open while any reviewer still sees it', () => {
     const [finding] = round(2, first(), says('fixed'), says('still_present'));
     expect(finding).toMatchObject({ id: 'F-1', status: 'open', firstRound: 1, lastRound: 2 });

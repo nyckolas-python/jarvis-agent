@@ -142,7 +142,9 @@ export function applyRound(input: {
   const before = new Map(existing.map((f) => [f.id, f]));
   const findings = existing.map((f) => (f.status === 'open' ? concluded(f, answers, number) : f));
   // The surviving finding takes the severity of what was folded into it, so no `must` is lost.
-  for (const [i, f] of findings.entries()) {
+  // A duplicate points to a lower number, so going from the highest down carries it along a chain.
+  for (let i = findings.length - 1; i >= 0; i -= 1) {
+    const f = findings[i] as ReviewFinding;
     if (f.status !== 'duplicate' || before.get(f.id)?.status !== 'open') continue;
     const at = findings.findIndex((target) => target.id === f.duplicateOf);
     const target = findings[at];
