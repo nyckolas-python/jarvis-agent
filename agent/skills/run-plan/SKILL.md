@@ -60,6 +60,10 @@ When every task is ticked:
 
 ## The gate: one reviewer, at most 3 rounds
 
+**First: `report_stage Reviewing`, then call `run_review`.** `{"ok": false, "reason": "not_configured"}` → the
+rest of this section applies (the `reviewer` subagent is the gate). Anything else → the engine's cross-review is
+the gate; see "Cross-review" below and start no `reviewer`.
+
 `report_stage Reviewing`, then start one `reviewer` with a brief of files and facts only:
 
 ```
@@ -84,6 +88,23 @@ this branch.** The engine also counts `limits.reviewRounds` across fix rounds.
   Must under **Open questions** at the top of the PR body, so the owner decides.
 
 The reviewer fixes nothing and never sees your reasoning; do not paste it into the brief.
+
+## Cross-review (`review` in the config, ADR-0037)
+
+Two reviewers the engine runs on HEAD; it keeps the findings register (`F-<n>`) and counts the rounds. Commit
+first. Per round, append the findings and verdict to `review.md` under `## Round <n>`.
+
+- Open `must` → fix, re-run the affected checks, commit, `run_review` again. Open `should` → fix after round 1
+  only. `consider` → into the PR body as a list.
+- You cannot close or dispute a finding: the next round's reviewers decide.
+- `complete: false` → the round did not count; see `failures`. `not_logged_in` and `quota` are for the owner
+  (already told in the thread): `ask_owner` whether to wait or change the config. Other reasons: call
+  `run_review` once more, then `ask_owner`.
+- `recurring` names categories and files that reviews of earlier tasks reported: check those places.
+- Verdict `pass` → go on. `open_pr` refuses (`review_required`) until a round passed on HEAD, so commit nothing
+  after the last round without reviewing it (a fix from the UI check needs another round).
+- `rounds_exhausted` or `roundsLeft: 0` without a pass → call `open_pr`: the engine lists the open `must`
+  findings in the PR.
 
 ## At the end
 

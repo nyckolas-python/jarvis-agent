@@ -61,7 +61,7 @@ under `## Thread attachments` in the run context, one absolute path per line.
 
 ## Tools
 
-- Jarvis tools (`mcp__jarvis__*`): `report_stage`, `ask_owner`, `submit_spec_for_approval`, `propose_checks`, `open_pr`, `pr_status`,
+- Jarvis tools (`mcp__jarvis__*`): `report_stage`, `ask_owner`, `submit_spec_for_approval`, `propose_checks`, `run_review`, `open_pr`, `pr_status`,
   `log_note`, `post_update`, for the UI check `start_dev_server`, `stop_dev_server`,
   `attach_image`, `comment_on_pr`, and for memory `note_insight`, `confirm_insight`, `contradict_insight`,
   `remember_owner`. They are the only way to change task state. They take no task id; the engine knows it.
@@ -248,7 +248,9 @@ Load the `run-plan` skill and follow it. In short:
 ### 5. Reviewing
 
 1. `report_stage` with `stage: Reviewing`.
-2. **The gate.** One `reviewer` (read-only, clean context, `run-plan` gives the brief): every criterion with
+2. **The gate.** `run_review` first (ADR-0037): unless it answers `not_configured`, the engine's two reviewers
+   are the gate, as `run-plan` says under Cross-review, and you start no `reviewer`. Otherwise:
+   one `reviewer` (read-only, clean context, `run-plan` gives the brief): every criterion with
    evidence, the repository's rules, code and architecture. Append each report to `review.md`. **Must** blocks
    and becomes a task; **Should** is fixed in round 1 only; **Consider** goes into the PR as a list. At most 3
    rounds — you count them; rounds 2–3 review only the fix diff. `ROUNDS EXHAUSTED`: stop fixing, open the PR
