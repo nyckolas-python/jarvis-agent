@@ -82,6 +82,9 @@ agent tool; the page also lists the built-in, repository and MCP capabilities re
 [`agent-capabilities`](../specs/agent-capabilities.md)).
 Visual overview: [`overview.html`](overview.html), published at https://claude.ai/artifact/DwL6g8WNwwMThtbhqgZztn
 
+Foreign CLIs (`codex`, `agy`, not wired yet) get none of this: they run only in the `bwrap` sandbox of
+[ADR-0039](../decisions/architecture/0039-foreign-clis-in-a-bwrap-sandbox-with-an-egress-proxy.md).
+
 ## Configuration and secrets (ADR-0005, ADR-0015)
 
 - `~/.jarvis/jarvis.config.json` (example committed): repo, limits, models per role, allowlists, connector scopes.

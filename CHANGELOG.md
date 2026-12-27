@@ -15,6 +15,10 @@ unless they change how people work.
 
 ## 2026-12-27
 
+- **Added:** a process sandbox for the coming `codex` and `agy` providers: `bwrap` with no git tokens, network
+  only through an allowlist proxy, memory, CPU and process limits (`sandbox` config section, default `1g`,
+  `1.5`, `512`). Nothing runs in it yet; `pnpm --filter @jarvis/engine sandbox:check` shows whether it works
+  on a machine (ADR-0039).
 - **Added:** the composer has an «Executor» selector: the owner picks who executes a task before it is created.
   Only providers with an execution adapter are offered (now `claude`); without a choice nothing changes.
   Tasks, sessions, runs and stored limits now name their provider, and the session page shows it. Applies two
