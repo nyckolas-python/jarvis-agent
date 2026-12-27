@@ -57,3 +57,6 @@ export interface ReviewFinding {
   readonly reopened: boolean;
   readonly duplicateOf: string | null;
 }
+
+export const findingId = (seq: number): string => `F-${seq}`;
+export const findingSeq = (id: string): number => Number(id.slice(2));

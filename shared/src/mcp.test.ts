@@ -30,6 +30,7 @@ const validInputs: Record<ToolName, Record<string, unknown>> = {
   report_checks: { passed: true, summary: 'all green' },
   report_pr: { number: 3, url: 'https://github.com/o/r/pull/3' },
   log_note: { text: 'note' },
+  run_review: {},
   post_update: { text: 'ran the suite, 2 failures, fixing now' },
   start_dev_server: { plan: { app: { command: 'npm run dev', port: 5173 } } },
   stop_dev_server: {},

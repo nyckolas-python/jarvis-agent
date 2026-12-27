@@ -149,6 +149,66 @@ function contract(name: string, make: () => Repositories): void {
       });
     });
 
+    describe('review register (ADR-0037)', () => {
+      const tokens = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 };
+      const round = (id: string, taskId: string) => ({
+        id,
+        taskId,
+        number: 1,
+        headSha: 'abc',
+        status: 'closed' as const,
+        verdict: 'fail' as const,
+        reviewers: [
+          { role: 'spec' as const, provider: 'claude' as const, model: 'opus', outcome: 'ok' },
+        ],
+        tokens,
+        startedAt: at(1),
+      });
+      const finding = (id: string, taskId: string) => ({
+        id,
+        taskId,
+        role: 'bugs' as const,
+        provider: 'claude' as const,
+        model: 'opus',
+        severity: 'must' as const,
+        category: 'logic' as const,
+        file: 'a.ts',
+        startLine: 1,
+        endLine: 2,
+        description: 'off by one',
+        status: 'open' as const,
+        firstRound: 1,
+        lastRound: 1,
+        reopened: false,
+        duplicateOf: null,
+      });
+
+      it('keeps rounds and findings, counts tokens and finds repeats in other tasks', async () => {
+        const repos = make();
+        await seedThread(repos);
+        await seedTask(repos, 'T-1');
+        await seedTask(repos, 'T-2');
+        await repos.reviews.addRound(round('T-1:1', 'T-1'));
+        await repos.reviews.saveFindings([finding('F-2', 'T-1'), finding('F-1', 'T-1')]);
+        await repos.reviews.saveFindings([{ ...finding('F-2', 'T-1'), status: 'fixed' }]);
+
+        expect(await repos.reviews.listRounds('T-1')).toEqual([round('T-1:1', 'T-1')]);
+        expect((await repos.reviews.listFindings('T-1')).map((f) => [f.id, f.status])).toEqual([
+          ['F-1', 'open'],
+          ['F-2', 'fixed'],
+        ]);
+        expect(await repos.reviews.recurring('T-2', 5)).toEqual([
+          { category: 'logic', file: 'a.ts', tasks: 1 },
+        ]);
+        expect(await repos.reviews.recurring('T-1', 5)).toEqual([]);
+        expect(await repos.runs.tokensSince(at(0))).toBe(15);
+
+        await repos.threads.deleteWithContents(THREAD);
+        expect(await repos.reviews.listRounds('T-1')).toEqual([]);
+        expect(await repos.reviews.listFindings('T-1')).toEqual([]);
+      });
+    });
+
     describe('tasks', () => {
       it('hands out sequential T-<n> ids', async () => {
         const repos = make();
