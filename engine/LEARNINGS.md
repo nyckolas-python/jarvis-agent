@@ -62,6 +62,11 @@ is not configured`. Run local smoke tests against the default repo (`~/projects/
 
 ## Codebase Patterns
 
+### 2026-12-27 — journal event types already have readers
+
+`review_round` is read by `journal-text.ts` and counted by `get-task-stats.ts`. A new event with other
+fields needs its own type (`cross_review_round`). Grep the type string before reusing it.
+
 ### 2026-12-06 — chat attachments: where the lifetime rule lives, and three traps
 
 Design is ADR-0032. What a future session needs:
@@ -122,6 +127,14 @@ come from the CLI's `result.modelUsage`, and the usage report's "by model" group
 - Don't parse the stream-json `init` event or hard-code versions.
 
 ## Tool & Library Notes
+
+### 2026-12-27 — what Codex CLI 0.146.0 gives a caller
+
+`codex exec --json --output-schema` answers as JSON lines (`item.completed` holds the text,
+`turn.completed` the token usage). `codex app-server` answers `account/rateLimits/read` with
+`usedPercent`, `windowDurationMins` and `resetsAt`, and with `approvalPolicy: untrusted` it sends
+`item/commandExecution/requestApproval` to the client, which can decline. File-change and network
+approvals were not tried.
 
 - **A push that may only create a branch (2026-12-25).** `--force-with-lease=<ref>:` with an empty expected
   value fails with `stale info` when the ref exists, and can never overwrite anything.
