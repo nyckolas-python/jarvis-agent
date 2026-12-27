@@ -270,3 +270,15 @@ describe('review block (ADR-0037)', () => {
     expect(result.error?.issues[0]?.message).toContain('sandbox');
   });
 });
+
+describe('sandbox block (ADR-0039)', () => {
+  const sandbox = (value: unknown) => JarvisConfigSchema.shape.sandbox.safeParse(value);
+
+  it('has default limits', () => {
+    expect(sandbox(undefined).data).toEqual({ memory: '1g', cpus: 1.5, pids: 512 });
+  });
+
+  it.each([{ memory: '1 GB' }, { cpus: 0 }, { pids: 0 }, { swap: '1g' }])('refuses %j', (value) => {
+    expect(sandbox(value).success).toBe(false);
+  });
+});

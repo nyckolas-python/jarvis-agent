@@ -1,0 +1,46 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { copyWorkspace } from './workspace-copy.js';
+
+let dir: string;
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args])
+    .toString()
+    .trim();
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'sbx-copy-'));
+});
+afterAll(() => rm(dir, { recursive: true, force: true }));
+
+it('copies the worktree HEAD without remote, config or untracked files', async () => {
+  const repo = join(dir, 'repo');
+  const worktree = join(dir, 'worktree');
+  const copy = join(dir, 'copy');
+  execFileSync('git', ['init', '--quiet', '-b', 'main', repo]);
+  writeFileSync(join(repo, 'a.txt'), 'a');
+  git(repo, 'add', 'a.txt');
+  git(repo, 'commit', '--quiet', '-m', 'a');
+  git(repo, 'config', 'credential.helper', 'store');
+  git(repo, 'remote', 'add', 'origin', 'https://example.com/a.git');
+  git(repo, 'worktree', 'add', '--quiet', '-b', 'task', worktree);
+  writeFileSync(join(worktree, 'b.txt'), 'b');
+  git(worktree, 'add', 'b.txt');
+  git(worktree, 'commit', '--quiet', '-m', 'b');
+  writeFileSync(join(worktree, '.env'), 'SECRET=1');
+
+  const head = await copyWorkspace(worktree, copy);
+
+  expect(head).toBe(git(worktree, 'rev-parse', 'HEAD'));
+  expect(git(copy, 'rev-parse', 'HEAD')).toBe(head);
+  expect(git(copy, 'remote')).toBe('');
+  expect(readFileSync(join(copy, '.git', 'config'), 'utf8')).not.toMatch(/credential|example\.com/);
+  expect(existsSync(join(copy, '.env'))).toBe(false);
+
+  writeFileSync(join(copy, 'a.txt'), 'changed');
+  expect(readFileSync(join(worktree, 'a.txt'), 'utf8')).toBe('a');
+});
