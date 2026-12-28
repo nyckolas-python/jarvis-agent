@@ -41,6 +41,9 @@ export function execArgs(schemaFile: string, model: string | undefined): string[
     // Nothing from the reviewed tree or from the machine configures the run.
     '--ignore-user-config',
     '--ignore-rules',
+    // The branch under review must not instruct its own reviewer through `AGENTS.md`.
+    '-c',
+    'project_doc_max_bytes=0',
     // Codex's own sandbox cannot start inside ours; ours is the boundary (ADR-0039).
     '--sandbox',
     'danger-full-access',
