@@ -764,6 +764,13 @@ export class FakeBranchPublisher implements BranchPublisher {
   /** The base branch each `status`, `mergeBase` and `baseFile` call was given. */
   readonly bases: (string | undefined)[] = [];
 
+  /** `null`: the base cannot be fetched. */
+  instructions: readonly { path: string; content: string }[] | null = [];
+
+  async instructionChanges() {
+    return this.instructions;
+  }
+
   async baseFile(input: { path: string; base?: string }): Promise<string | null> {
     this.bases.push(input.base);
     this.baseFileCalls += 1;

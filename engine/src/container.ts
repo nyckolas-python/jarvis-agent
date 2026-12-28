@@ -182,6 +182,7 @@ const unconfiguredBranchPublisher: BranchPublisher = {
   headSha: () => Promise.reject(notConfigured()),
   status: () => Promise.reject(notConfigured()),
   diff: () => Promise.reject(notConfigured()),
+  instructionChanges: async () => null,
   baseFile: () => Promise.resolve(null),
   mergeBase: () => Promise.reject(notConfigured()),
   withBaseCheckout: () => Promise.reject(notConfigured()),

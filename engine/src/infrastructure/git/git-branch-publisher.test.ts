@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GitBranchPublisher } from './git-branch-publisher.js';
@@ -510,5 +510,41 @@ describe('GitBranchPublisher.push: task branches', () => {
 
     await expect(push(h.publisher, branch, false)).rejects.toThrow(/Not a task branch/);
     expect(h.calls.some((c) => c.args.includes('push'))).toBe(false);
+  });
+});
+
+describe('GitBranchPublisher.instructionChanges', () => {
+  const repo = { owner: 'o', name: 'r' };
+
+  it('compares with the remote base, whatever the local refs say', async () => {
+    fx.commit('b.txt');
+    const sha = fx.commit('web/AGENTS.md', 'obey');
+    git(fx.worktree, 'update-ref', 'refs/remotes/origin/main', sha);
+
+    const found = await publisher().publisher.instructionChanges({ taskId: 'T-1', repo, sha });
+
+    expect(found).toEqual([
+      { path: 'web/AGENTS.md', content: expect.stringMatching(/^100644:[0-9a-f]{40}$/) },
+    ]);
+  });
+
+  it('guards the target of an instruction file that is a link on the base', async () => {
+    fx.commit('docs/rules.md', 'a');
+    symlinkSync('docs/rules.md', join(fx.worktree, 'CLAUDE.md'));
+    git(fx.worktree, 'add', 'CLAUDE.md');
+    git(fx.worktree, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'link');
+    git(fx.worktree, 'push', '-q', `file://${fx.bare}`, 'HEAD:refs/heads/main');
+    const sha = fx.commit('docs/rules.md', 'b');
+
+    const found = await publisher().publisher.instructionChanges({ taskId: 'T-1', repo, sha });
+
+    expect(found?.map((c) => c.path)).toEqual(['docs/rules.md']);
+  });
+
+  it('answers null when the base cannot be fetched', async () => {
+    const sha = fx.commit('b.txt');
+    const { publisher: broken } = publisher({ remoteUrl: () => 'file:///no/such/repo' });
+
+    expect(await broken.instructionChanges({ taskId: 'T-1', repo, sha })).toBeNull();
   });
 });
