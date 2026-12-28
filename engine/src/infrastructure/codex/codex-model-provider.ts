@@ -38,12 +38,10 @@ export function execArgs(schemaFile: string, model: string | undefined): string[
     'exec',
     '--json',
     '--ephemeral',
-    // Nothing from the reviewed tree or from the machine configures the run.
+    // Nothing from the machine configures the run. `AGENTS.md` of the reviewed tree is read as
+    // usual: the owner accepts it, and a change to it needs their permission before a push.
     '--ignore-user-config',
     '--ignore-rules',
-    // The branch under review must not instruct its own reviewer through `AGENTS.md`.
-    '-c',
-    'project_doc_max_bytes=0',
     // Codex's own sandbox cannot start inside ours; ours is the boundary (ADR-0039).
     '--sandbox',
     'danger-full-access',

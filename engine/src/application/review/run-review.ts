@@ -235,14 +235,14 @@ export class RunReview {
         verdict,
         headSha,
       });
-      // Codex's limit and login are one for every slot and last past a round: one message per task.
-      // Announced pairs include this round's own, for two codex slots.
+      // A foreign CLI's limit and login are one for every slot and last past a round: one message per task.
+      // Announced pairs include this round's own, for two slots of one such provider.
       const told = new Set(
         rounds.flatMap((r) => r.reviewers.map((x) => `${x.provider}:${x.outcome}`)),
       );
       for (const failure of failures) {
         const key = `${failure.provider}:${failure.reason}`;
-        const repeat = failure.provider === 'codex' && told.has(key);
+        const repeat = failure.provider !== 'claude' && told.has(key);
         told.add(key);
         const text = repeat ? null : ownerNotice(task.id, failure);
         if (text === null) continue;
@@ -274,9 +274,15 @@ export class RunReview {
     signal: AbortSignal,
   ): Promise<ReadonlyMap<string, ProviderBlock>> {
     const found = new Map<string, ProviderBlock>();
-    for (const provider of new Set(REVIEW_ROLES.map((role) => review[role].provider))) {
+    // One check per provider and model: agy keeps a separate quota for each group of models.
+    const slots = new Map(
+      REVIEW_ROLES.map((role) => [`${review[role].provider}:${review[role].model}`, review[role]]),
+    );
+    for (const { provider, model } of slots.values()) {
       // A failed check is no verdict: the run itself then tells.
-      const block = await this.deps.providers[provider]?.checkQuota?.(signal).catch(() => null);
+      const block = await this.deps.providers[provider]
+        ?.checkQuota?.(signal, model)
+        .catch(() => null);
       if (block) found.set(provider, block);
     }
     return found;

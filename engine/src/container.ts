@@ -1,6 +1,7 @@
 import { mergeSubscriptionLimits, repoSlug } from './domain/index.js';
 import type { ModelProviders } from './application/ports/model-provider.js';
 import { ClaudeModelProvider } from './infrastructure/claude/claude-model-provider.js';
+import { AgyModelProvider } from './infrastructure/agy/agy-model-provider.js';
 import { CodexModelProvider } from './infrastructure/codex/codex-model-provider.js';
 import { baseBranchOf } from '@jarvis/shared';
 import { BitbucketCodeHost } from './infrastructure/bitbucket/bitbucket-code-host.js';
@@ -336,7 +337,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     },
   });
 
-  // ADR-0039: codex runs only inside it; the line tells the owner whether it would work.
+  // ADR-0039: codex and agy run only inside it; the line tells the owner whether it would work.
   const sandbox = new BwrapSandbox({
     limits: () => config.sandbox,
     protectedPaths: protectedPaths(homedir(), home.root),
@@ -365,6 +366,16 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
         uow.run(async (tx) => {
           const stored = await tx.providerLimits.get('codex');
           await tx.providerLimits.save('codex', mergeSubscriptionLimits(stored, limits));
+        }),
+      redact,
+      now: () => new Date().toISOString(),
+    }),
+    agy: new AgyModelProvider({
+      sandbox,
+      saveLimits: (limits) =>
+        uow.run(async (tx) => {
+          const stored = await tx.providerLimits.get('agy');
+          await tx.providerLimits.save('agy', mergeSubscriptionLimits(stored, limits));
         }),
       redact,
       now: () => new Date().toISOString(),

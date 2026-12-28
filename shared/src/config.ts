@@ -44,15 +44,12 @@ const BAD_BRANCH = /^[-/]|[/.]$|\/\/|\.\.|@\{|^@$|(^|\/)\.|\.lock(\/|$)|[\s~^:?*
 
 /**
  * Who reviews one focus. `codex` runs in the process sandbox (ADR-0039) and takes its own default
- * model when none is set; `agy` has no adapter yet.
+ * model when none is set; so does `agy`.
  */
 const reviewerSlot = z
   .strictObject({
-    provider: ProviderNameSchema.default('claude').refine(
-      (provider) => provider !== 'agy',
-      'the agy provider is not supported yet (ADR-0037)',
-    ),
-    // Not `modelName`: its default would reach codex too.
+    provider: ProviderNameSchema.default('claude'),
+    // Not `modelName`: its default would reach codex and agy too.
     model: z.string().min(1).optional(),
   })
   .transform((slot) =>

@@ -39,7 +39,8 @@ export interface ProviderBlock {
 
 export interface ModelProvider {
   run(request: ModelRequest): Promise<ModelResult>;
-  checkQuota?(signal?: AbortSignal): Promise<ProviderBlock | null>;
+  /** `model` matters where models have separate quotas. */
+  checkQuota?(signal?: AbortSignal, model?: string): Promise<ProviderBlock | null>;
 }
 
 export type ModelProviders = Partial<Readonly<Record<ProviderName, ModelProvider>>>;

@@ -272,10 +272,8 @@ describe('review block (ADR-0037)', () => {
     });
   });
 
-  it('refuses the agy provider with the reason', () => {
-    const result = review({ bugs: { provider: 'agy' } });
-    expect(result.success).toBe(false);
-    expect(result.error?.issues[0]?.message).toContain('not supported');
+  it('accepts agy, with no default model', () => {
+    expect(review({ bugs: { provider: 'agy' } }).data?.bugs).toEqual({ provider: 'agy' });
   });
 });
 

@@ -51,3 +51,18 @@ it('copies the worktree HEAD without remote, config or untracked files', async (
   writeFileSync(join(copy, 'a.txt'), 'changed');
   expect(readFileSync(join(worktree, 'a.txt'), 'utf8')).toBe('a');
 });
+
+it('adds the untracked AGENTS.md of the clone root, hidden from git', async () => {
+  const repo = join(dir, 'ruled');
+  const worktree = join(dir, 'ruled-worktree');
+  const copy = join(dir, 'ruled-copy');
+  execFileSync('git', ['init', '--quiet', '-b', 'main', repo]);
+  git(repo, 'commit', '--quiet', '--allow-empty', '-m', 'a');
+  git(repo, 'worktree', 'add', '--quiet', '-b', 'task', worktree);
+  writeFileSync(join(repo, 'AGENTS.md'), 'rules');
+
+  await copyWorkspace(worktree, copy);
+
+  expect(readFileSync(join(copy, 'AGENTS.md'), 'utf8')).toBe('rules');
+  expect(git(copy, 'status', '--porcelain')).toBe('');
+});
