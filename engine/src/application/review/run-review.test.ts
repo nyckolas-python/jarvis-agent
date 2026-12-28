@@ -183,6 +183,23 @@ describe('run_review with a provider that cannot run', () => {
     });
   });
 
+  it('tells the owner once when both slots are codex and neither is logged in', async () => {
+    const { app, thread, worker } = await withCodex({
+      status: 'not_logged_in',
+      detail: 'no login',
+    });
+    const review = JarvisConfigSchema.shape.review.parse({
+      spec: { provider: 'codex' },
+      bugs: { provider: 'codex' },
+    });
+    app.config.set({ ...app.config.current(), review });
+
+    await app.runReview.execute(worker);
+    await app.runReview.execute(worker);
+
+    expect(app.messagesOf(thread.id).filter((m) => m.kind === 'system')).toHaveLength(1);
+  });
+
   it('runs both once the block is gone, codex with its own default model', async () => {
     const { app, requests, worker } = await withCodex(null);
 

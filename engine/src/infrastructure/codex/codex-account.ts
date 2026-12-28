@@ -46,8 +46,11 @@ export function readLimits(result: unknown, observedAt: string): CodexLimits | n
       resetsAt,
       status: used >= 100 ? 'rejected' : 'allowed',
     };
-    if (mins <= SHORT_WINDOW_MINS) fiveHour = window;
-    else sevenDay = window;
+    // A window without a reset time cannot be stored.
+    if (resetsAt !== '') {
+      if (mins <= SHORT_WINDOW_MINS) fiveHour = window;
+      else sevenDay = window;
+    }
     if (used >= 100) {
       exhausted = true;
       if (resetsAt !== '') resets.push(resetsAt);
@@ -78,7 +81,9 @@ export class CodexAccount {
   /** The only time the login file is writable. One renewal at a time: the token rotates. */
   async renew(signal?: AbortSignal): Promise<boolean> {
     const next = this.renewing.then(async () => {
-      const reply = await this.call('account/read', { refreshToken: true }, true, signal);
+      // Never stopped midway: codex rewrites the login file in place after the token has rotated.
+      if (signal?.aborted) return false;
+      const reply = await this.call('account/read', { refreshToken: true }, true);
       return reply.status === 'ok' && record(reply.result)['account'] != null;
     });
     this.renewing = next.catch(() => {});
@@ -95,16 +100,10 @@ export class CodexAccount {
       status: 'error',
       detail: scrub(detail).slice(0, 500),
     });
-    const launch = await this.sandbox.start({
-      command: CODEX_COMMAND,
-      args: ['app-server'],
-      cwd: '/tmp',
-      env: CODEX_ENV,
-      mounts: [authMount(this.authFile, writable)],
-      allowHosts: CODEX_HOSTS,
-      timeoutMs: APP_SERVER_TIMEOUT_MS,
-      ...(signal === undefined ? {} : { signal }),
-    });
+    const launch = await this.startAppServer(writable, signal).catch((error: unknown) => ({
+      status: 'unavailable' as const,
+      reason: (error as Error).message,
+    }));
     if (launch.status !== 'ok') return failed(launch.reason);
     const { process: child } = launch;
     const send = (message: object) => child.stdin.write(`${JSON.stringify(message)}\n`);
@@ -137,6 +136,19 @@ export class CodexAccount {
     });
     await child.done;
     return reply ?? failed(stderr.trim() || 'codex app-server gave no answer');
+  }
+
+  private startAppServer(writable: boolean, signal?: AbortSignal) {
+    return this.sandbox.start({
+      command: CODEX_COMMAND,
+      args: ['app-server'],
+      cwd: '/tmp',
+      env: CODEX_ENV,
+      mounts: [authMount(this.authFile, writable)],
+      allowHosts: CODEX_HOSTS,
+      timeoutMs: APP_SERVER_TIMEOUT_MS,
+      ...(signal === undefined ? {} : { signal }),
+    });
   }
 }
 

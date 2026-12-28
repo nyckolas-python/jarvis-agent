@@ -148,6 +148,13 @@ describe('codex reviewer', () => {
     expect(sandbox.requests).toHaveLength(1);
   });
 
+  it('reports a tree it cannot copy as unavailable', async () => {
+    const { provider } = setup();
+    const result = await provider.run({ cwd: dir, prompt: 'p', jsonSchema: {}, timeoutMs: 1000 });
+
+    expect(result.status).toBe('unavailable');
+  });
+
   it('renews an expired login in its own run and tries once more', async () => {
     const { sandbox, run, writable } = setup();
     sandbox.execOutputs.push(events(failed('401 Unauthorized')));
@@ -204,9 +211,19 @@ describe('codex answers', () => {
     expect(readEvents(stdout, '').status).toBe('unavailable');
   });
 
+  it('rejects an answer given without reading anything', () => {
+    expect(readEvents(events(message('{}'), done), '').status).toBe('malformed');
+  });
+
+  it('does not take a sandbox word in a failed command output for a sandbox failure', () => {
+    const output = 'const x = /landlock|seccomp/;\nmissing.ts: No such file';
+    const stdout = events(command(0), command(1, output), message('{}'), done);
+    expect(readEvents(stdout, '').status).toBe('ok');
+  });
+
   it('tells a used up limit and an answer that is not JSON apart', () => {
     expect(readEvents(events(failed('You hit your usage limit')), '').status).toBe('quota');
-    expect(readEvents(events(message('sure'), done), '').status).toBe('malformed');
+    expect(readEvents(events(command(0), message('sure'), done), '').status).toBe('malformed');
   });
 
   it('removes what looks like a token and leaves hashes and paths', () => {
@@ -214,7 +231,9 @@ describe('codex answers', () => {
     const opaque = `Ab1${'x'.repeat(60)}`;
     const kept = `${'a1'.repeat(20)} src/infrastructure/codex/codex-model-provider.ts`;
     expect(scrub(`${jwt} ${opaque} ${kept}`)).toBe(`[redacted] [redacted] ${kept}`);
-    expect(readEvents(events(message(JSON.stringify({ a: jwt })), done), '')).toMatchObject({
+    expect(
+      readEvents(events(command(0), message(JSON.stringify({ a: jwt })), done), ''),
+    ).toMatchObject({
       output: { a: '[redacted]' },
     });
   });

@@ -29,7 +29,8 @@ import {
 const MAX_OUTPUT_CHARS = 20_000_000;
 const QUOTA = /usage limit|quota|rate.?limit|hit your .*limit|limit reached|\b429\b/i;
 /** What a command says when a sandbox, not the repository, stopped it. */
-const SANDBOX_FAILURE = /^bwrap:|landlock|seccomp|sandbox (?:error|denied)/im;
+// Only at the start: further down the output is repository content, which may mention any of these.
+const SANDBOX_FAILURE = /^\s*(?:bwrap:|landlock|(?:linux )?sandbox (?:error|denied))/i;
 const NOT_LOGGED_IN = 'codex has no valid login; run `codex login` on the engine machine';
 
 export function execArgs(schemaFile: string, model: string | undefined): string[] {
@@ -111,6 +112,11 @@ export function readEvents(stdout: string, stderr: string): ModelResult {
     const said = scrub(blocked ?? 'every command codex ran failed').slice(0, 300);
     return { status: 'unavailable', detail: `codex could not read the code: ${said}`, tokens };
   }
+  // The diff in the prompt may be cut or left out, so an answer without a single read proves nothing.
+  if (read === 0) {
+    const detail = 'no command read the code; open the changed files before answering';
+    return { status: 'malformed', detail, tokens };
+  }
   try {
     return { status: 'ok', output: scrubDeep(JSON.parse(answer)), tokens };
   } catch {
@@ -179,7 +185,10 @@ export class CodexModelProvider implements ModelProvider {
   }
 
   private async exec(request: ModelRequest): Promise<ModelResult> {
-    const scratch = await mkdtemp(join(tmpdir(), 'codex-review-'));
+    const scratch = await mkdtemp(join(tmpdir(), 'codex-review-')).catch(() => null);
+    if (scratch === null) {
+      return { status: 'unavailable', detail: 'no temporary directory', tokens: null };
+    }
     try {
       const repo = join(scratch, 'repo');
       const schemaFile = join(scratch, 'schema.json');
@@ -214,6 +223,10 @@ export class CodexModelProvider implements ModelProvider {
         return { status: 'timeout', detail: `no answer in ${request.timeoutMs} ms`, tokens: null };
       }
       return readEvents(stdout, stderr);
+    } catch (error) {
+      // A failed copy or mount is this reviewer's failure, not the whole round's.
+      const detail = scrub((error as Error).message).slice(0, 500);
+      return { status: 'unavailable', detail, tokens: null };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

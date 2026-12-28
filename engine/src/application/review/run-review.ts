@@ -235,12 +235,16 @@ export class RunReview {
         verdict,
         headSha,
       });
+      // Codex's limit and login are one for every slot and last past a round: one message per task.
+      // Announced pairs include this round's own, for two codex slots.
+      const told = new Set(
+        rounds.flatMap((r) => r.reviewers.map((x) => `${x.provider}:${x.outcome}`)),
+      );
       for (const failure of failures) {
-        // One message per task about the same limit, however often the round is asked for.
-        const told = rounds.some((r) =>
-          r.reviewers.some((x) => x.provider === failure.provider && x.outcome === failure.reason),
-        );
-        const text = told && failure.reason === 'quota' ? null : ownerNotice(task.id, failure);
+        const key = `${failure.provider}:${failure.reason}`;
+        const repeat = failure.provider === 'codex' && told.has(key);
+        told.add(key);
+        const text = repeat ? null : ownerNotice(task.id, failure);
         if (text === null) continue;
         await deps.messages.post(tx, outbox, {
           threadId: task.threadId,
