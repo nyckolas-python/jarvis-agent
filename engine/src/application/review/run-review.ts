@@ -187,7 +187,7 @@ export class RunReview {
     const blocks = await this.blocks(review, signal);
     const outcomes = await Promise.all(
       REVIEW_ROLES.map((role) => {
-        if (blocks.size > 0) return notStarted(role, review[role].provider, blocks);
+        if (blocks.size > 0) return notStarted(role, review[role], blocks);
         return this.ask({
           role,
           ...review[role],
@@ -238,10 +238,11 @@ export class RunReview {
       // A foreign CLI's limit and login are one for every slot and last past a round: one message per task.
       // Announced pairs include this round's own, for two slots of one such provider.
       const told = new Set(
-        rounds.flatMap((r) => r.reviewers.map((x) => `${x.provider}:${x.outcome}`)),
+        rounds.flatMap((r) => r.reviewers.map((x) => `${scopeOf(x)}:${x.outcome}`)),
       );
       for (const failure of failures) {
-        const key = `${failure.provider}:${failure.reason}`;
+        const model = review[failure.role].model ?? DEFAULT_MODEL;
+        const key = `${scopeOf({ provider: failure.provider, model })}:${failure.reason}`;
         const repeat = failure.provider !== 'claude' && told.has(key);
         told.add(key);
         const text = repeat ? null : ownerNotice(task.id, failure);
@@ -275,15 +276,13 @@ export class RunReview {
   ): Promise<ReadonlyMap<string, ProviderBlock>> {
     const found = new Map<string, ProviderBlock>();
     // One check per provider and model: agy keeps a separate quota for each group of models.
-    const slots = new Map(
-      REVIEW_ROLES.map((role) => [`${review[role].provider}:${review[role].model}`, review[role]]),
-    );
-    for (const { provider, model } of slots.values()) {
+    const slots = new Map(REVIEW_ROLES.map((role) => [slotKey(review[role]), review[role]]));
+    for (const [key, { provider, model }] of slots) {
       // A failed check is no verdict: the run itself then tells.
       const block = await this.deps.providers[provider]
         ?.checkQuota?.(signal, model)
         .catch(() => null);
-      if (block) found.set(provider, block);
+      if (block) found.set(key, block);
     }
     return found;
   }
@@ -362,12 +361,21 @@ const DEFAULT_MODEL = 'default';
 const STOP =
   'Do not call run_review again: ask the owner to wait or to change `review` in the config.';
 
+type Slot = NonNullable<JarvisConfig['review']>[ReviewRole];
+
+const slotKey = (slot: Slot): string => `${slot.provider}:${slot.model ?? ''}`;
+
+/** What one owner notice covers: agy keeps a quota per group of models, the others have one. */
+const scopeOf = (slot: { readonly provider: string; readonly model: string }): string =>
+  slot.provider === 'agy' ? `${slot.provider}:${slot.model}` : slot.provider;
+
 function notStarted(
   role: ReviewRole,
-  provider: string,
+  slot: Slot,
   blocks: ReadonlyMap<string, ProviderBlock>,
 ): Outcome {
-  const block = blocks.get(provider);
+  const { provider } = slot;
+  const block = blocks.get(slotKey(slot));
   const failure: ReviewerFailure =
     block === undefined
       ? {

@@ -541,6 +541,16 @@ describe('GitBranchPublisher.instructionChanges', () => {
     expect(found?.map((c) => c.path)).toEqual(['docs/rules.md']);
   });
 
+  it('guards the target of a link the branch itself adds', async () => {
+    symlinkSync('docs/rules.md', join(fx.worktree, 'AGENTS.md'));
+    git(fx.worktree, 'add', 'AGENTS.md');
+    const sha = fx.commit('docs/rules.md', 'obey');
+
+    const found = await publisher().publisher.instructionChanges({ taskId: 'T-1', repo, sha });
+
+    expect(found?.map((c) => c.path).sort()).toEqual(['AGENTS.md', 'docs/rules.md']);
+  });
+
   it('answers null when the base cannot be fetched', async () => {
     const sha = fx.commit('b.txt');
     const { publisher: broken } = publisher({ remoteUrl: () => 'file:///no/such/repo' });

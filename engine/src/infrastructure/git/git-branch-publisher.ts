@@ -290,9 +290,12 @@ export class GitBranchPublisher implements BranchPublisher {
       );
       const from = (await git(['merge-base', 'FETCH_HEAD', sha])).trim();
 
-      // Where an instruction file of the base is a link, its target instructs too.
+      // Where an instruction file of the base or of the branch is a link, its target instructs too.
       const targets: string[] = [];
-      for (const entry of (await git(['ls-tree', '-r', '-z', '--full-tree', from])).split('\0')) {
+      const trees = await Promise.all(
+        [from, sha].map((tree) => git(['ls-tree', '-r', '-z', '--full-tree', tree])),
+      );
+      for (const entry of trees.join('').split('\0')) {
         const [meta, path] = entry.split('\t');
         const [mode, , blob] = (meta ?? '').split(' ');
         if (mode !== '120000' || !path || !blob || !isInstructionFile(path)) continue;

@@ -164,13 +164,17 @@ export class AgyModelProvider implements ModelProvider {
       await copyWorkspace(request.cwd, repo);
       await writeFile(schemaFile, JSON.stringify(request.jsonSchema));
       let prompt = request.prompt;
+      const extra: string[] = [];
+      // Beside the copy, never in it: the branch controls what a path in the copy points at.
       if (Buffer.byteLength(prompt) > MAX_PROMPT_ARG_BYTES) {
-        await writeFile(join(repo, PROMPT_FILE), prompt);
-        prompt = `Read the whole file ${PROMPT_FILE} in this directory and do what it says.`;
+        const file = join(scratch, PROMPT_FILE);
+        await writeFile(file, prompt);
+        prompt = `Read the whole file ${file} and do what it says.`;
+        extra.push('--add-dir', scratch);
       }
       const launch = await this.options.sandbox.start({
         command: AGY_COMMAND,
-        args: printArgs(prompt, schemaFile, request.model, request.timeoutMs),
+        args: [...printArgs(prompt, schemaFile, request.model, request.timeoutMs), ...extra],
         cwd: repo,
         env: AGY_ENV,
         // Read-only: in print mode agy writes files without asking.
