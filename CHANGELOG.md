@@ -13,6 +13,16 @@ its bullet in that commit. Nothing is written after a deploy: the commit the ser
 or the operator and ends with the PR number or the short sha. Docs-only and test-only commits are left out
 unless they change how people work.
 
+## 2026-12-28
+
+- **Added:** `codex` as a reviewer: `review.spec.provider` or `review.bugs.provider` may be `codex` (`model`
+  optional, then codex's default). It runs only in the process sandbox, on a copy of the task's commit. The
+  engine reads the codex limit before a round; with the limit used up or no login no reviewer starts, you get
+  one message and the pull request waits until the limit resets, `codex login` or a change of `review`.
+  Needs `codex` on the engine's machine and `codex login`. Nothing changes without the setting.
+- **Fixed:** the sandbox proxy could cut the end of a large response when the server closed before a slow
+  reader had taken it all.
+
 ## 2026-12-27
 
 - **Added:** a process sandbox for the coming `codex` and `agy` providers: `bwrap` with no git tokens, network

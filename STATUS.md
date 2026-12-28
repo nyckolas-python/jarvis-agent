@@ -20,6 +20,9 @@ and is half-provisioned, and the laptop sleeps mid-task, so the always-on run is
 
 ## Done
 
+- **Codex reviewer, stage E4** (2026-12-28, ADR-0039 amendment): `codex` can fill a `review` slot; it runs in
+  the sandbox, the limit is checked before a round and codex limits are stored (not shown in the UI yet, E8).
+  Tried once on the real CLI with a tiny prompt, never on a real diff.
 - **Executor provider, stage E2** (2026-12-27, ADR-0038): the provider is stored on thread, task, session and
   run; limits are kept per provider; the composer offers the executors. Only `claude` executes. Next: the
   sandbox (E3), then `codex` and `agy` adapters. The migrations are verified by `test:int` in CI only.
@@ -275,8 +278,8 @@ From a security review of the 2026-11-10/11 changes (three High, five Medium, th
 ## Next
 
 - **Provider sandbox (ADR-0039, stage E3).** The port, the `bwrap` adapter, the egress proxy, the credential-free
-  repository copy and `sandbox:check` exist; nothing uses them yet. Next: the `codex` and `agy` reviewers
-  (E4, E5) mount their CLI and login into it, then the executors (E6, E7).
+  repository copy and `sandbox:check` exist; the `codex` reviewer uses them. Next: the `agy` reviewer (E5),
+  then the executors (E6, E7).
 - **Cross-review (ADR-0037).** Stage 1 (two `claude` reviewers, findings register, `open_pr` gate) is on
   `feat/agent-providers-cross-model-review`; not deployed, not tried against a real CLI run, and the SQL
   repository and migration are exercised only by CI. Next stages: the `codex` provider in a `bwrap` sandbox,

@@ -28,6 +28,19 @@ isolate the process itself, without root and without a server change.
 6. The process works on a copy of the repository with no remote and none of the engine's git config.
    Only the engine pushes (ADR-0022).
 
+## Codex reviewer (amendment, 2026-12-28)
+
+- Hosts: `chatgpt.com` and `auth.openai.com`.
+- Codex's home is an empty directory in the sandbox with one mounted file, `~/.codex/auth.json`. It is
+  read-only while a review runs. The token is renewed by a separate `app-server` run with no task text, code
+  or model, one at a time, and only that run may write the file.
+- Codex runs with its own sandbox off: inside `bwrap` it cannot start, every command fails and the model
+  still answers in the required shape. A round whose commands a sandbox stopped, or could not read anything,
+  is not counted.
+- Accepted risk: codex can read its own login file. Hostile text in a diff could make it send the token to
+  an allowed host or put it into an answer. Token-like strings are removed from answers, which is not a
+  guarantee.
+
 ## Consequences
 
 - Allowed hosts remain a way to send code out; the proxy does not read TLS.

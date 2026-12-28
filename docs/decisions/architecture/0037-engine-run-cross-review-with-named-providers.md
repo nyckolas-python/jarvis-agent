@@ -18,8 +18,8 @@ protections (permission prompt tool, strict MCP config, deny rules). Other CLIs 
 1. A second port, `ModelProvider`: one request (directory, prompt, JSON schema, model, timeout), one
    result (`ok`, `not_logged_in`, `quota`, `malformed`, `timeout`, `unavailable`, plus tokens or
    null). `AgentRunner` does not change.
-2. Providers are named `claude`, `codex`, `agy`. Only `claude` is implemented now. The other two are
-   rejected by the config until they run inside an engine-built `bwrap` sandbox. They are reviewers
+2. Providers are named `claude`, `codex`, `agy`. `claude` and `codex` are implemented; `codex` runs inside the
+   engine-built `bwrap` sandbox (ADR-0039). `agy` is rejected by the config until it does. They are reviewers
    only: the worker stays on Claude. Only official CLIs on a subscription login, never API keys.
 3. With a `review` section in the config, the engine runs two read-only reviewers in parallel on the
    worktree's HEAD (`run_review`, worker only): `spec` and `bugs`.

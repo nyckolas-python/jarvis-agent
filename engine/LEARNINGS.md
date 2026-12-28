@@ -136,6 +136,18 @@ come from the CLI's `result.modelUsage`, and the usage report's "by model" group
 `item/commandExecution/requestApproval` to the client, which can decline. File-change and network
 approvals were not tried.
 
+Inside `bwrap` codex's own sandbox cannot start: every command fails, yet `exec` exits 0 with a
+schema-valid answer made of invented facts. Run it with `--sandbox danger-full-access` and treat failed
+commands as no review. `account/read {refreshToken: true}` rewrites `auth.json` in place (a file bind
+mount is enough); a read-only mount is enough for `exec`. `*.oaiusercontent.com` and `ab.chatgpt.com` are
+refused by the allowlist and codex works without them.
+
+A zod `.default()` survives `.optional()`: an optional model built from a defaulted schema still gets
+the default.
+
+A proxy that destroys the client when the upstream closes loses the tail only when the unread rest is just
+above the socket buffers, so a test has to sweep sizes, not send one large body.
+
 - **A push that may only create a branch (2026-12-25).** `--force-with-lease=<ref>:` with an empty expected
   value fails with `stale info` when the ref exists, and can never overwrite anything.
 
