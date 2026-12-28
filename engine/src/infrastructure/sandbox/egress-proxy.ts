@@ -42,6 +42,8 @@ export interface ProxyOptions {
   readonly onRefused: (target: string, reason: string) => void;
   readonly resolve?: (host: string) => Promise<readonly Address[]>;
   readonly dial?: (address: string, port: number) => Socket;
+  /** How long a client may stay idle after its upstream closed. */
+  readonly drainTimeoutMs?: number;
 }
 
 export interface EgressProxy {
@@ -55,6 +57,7 @@ export interface EgressProxy {
 export async function startEgressProxy(options: ProxyOptions): Promise<EgressProxy> {
   const resolve = options.resolve ?? ((host) => lookup(host, { all: true }));
   const dial = options.dial ?? ((address, port) => connect({ host: address, port }));
+  const drainTimeoutMs = options.drainTimeoutMs ?? 60_000;
   const allowed = new Set(options.allowHosts.map((host) => host.toLowerCase()));
   const open = new Set<Duplex>();
   const track = (socket: Duplex) => {
@@ -92,7 +95,13 @@ export async function startEgressProxy(options: ProxyOptions): Promise<EgressPro
       if (head.length > 0) upstream.write(head);
       client.pipe(upstream).pipe(client);
     });
-    upstream.on('close', () => client.destroy());
+    // A clean upstream close leaves `pipe` to end the client once everything is written: destroying
+    // it here would drop what a slow reader has not taken yet. The idle timeout covers a client
+    // that stopped reading or never closes its side.
+    upstream.on('close', (hadError: boolean) => {
+      if (hadError || !upstream.readableEnded) return client.destroy();
+      (client as Socket).setTimeout(drainTimeoutMs, () => client.destroy());
+    });
     client.on('close', () => upstream.destroy());
   };
 

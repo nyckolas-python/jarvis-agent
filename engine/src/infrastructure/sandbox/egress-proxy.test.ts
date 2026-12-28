@@ -54,6 +54,32 @@ describe('egress proxy', () => {
     expect(dialled).toEqual(['93.184.216.34']);
   });
 
+  it.each(Array.from({ length: 24 }, (_, i) => 296 + i * 16))(
+    'delivers all %i KiB to a slow reader after the upstream closed',
+    async (kib) => {
+      const size = kib * 1024;
+      upstream.removeAllListeners('connection');
+      upstream.on('connection', (socket) => socket.end(Buffer.alloc(size, 'x')));
+      const received = await new Promise<number>((done, fail) => {
+        let bytes = 0;
+        const socket = connect(join(dir, 'proxy.sock'), () =>
+          socket.write('CONNECT api.example.com:443 HTTP/1.1\r\n\r\n'),
+        );
+        socket.once('data', (data) => {
+          bytes += data.length;
+          socket.pause();
+          setTimeout(() => {
+            socket.on('data', (more) => (bytes += more.length));
+            socket.resume();
+          }, 100);
+        });
+        socket.on('error', fail);
+        socket.on('close', () => done(bytes));
+      });
+      expect(received).toBeGreaterThanOrEqual(size);
+    },
+  );
+
   it.each([
     'CONNECT other.example.com:443 HTTP/1.1',
     'CONNECT api.example.com:22 HTTP/1.1',
