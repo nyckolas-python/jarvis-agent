@@ -1,6 +1,7 @@
-import { repoSlug } from './domain/index.js';
+import { mergeSubscriptionLimits, repoSlug } from './domain/index.js';
 import type { ModelProviders } from './application/ports/model-provider.js';
 import { ClaudeModelProvider } from './infrastructure/claude/claude-model-provider.js';
+import { CodexModelProvider } from './infrastructure/codex/codex-model-provider.js';
 import { baseBranchOf } from '@jarvis/shared';
 import { BitbucketCodeHost } from './infrastructure/bitbucket/bitbucket-code-host.js';
 import { secretsOf, type BitbucketCredentials } from './infrastructure/bitbucket/credentials.js';
@@ -335,19 +336,21 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     },
   });
 
-  // ADR-0039: no provider runs in the sandbox yet; the line tells the owner whether it would work.
-  void new BwrapSandbox({
+  // ADR-0039: codex runs only inside it; the line tells the owner whether it would work.
+  const sandbox = new BwrapSandbox({
     limits: () => config.sandbox,
     protectedPaths: protectedPaths(homedir(), home.root),
     logger,
-  })
+  });
+  void sandbox
     .availability()
-    .then((sandbox) =>
-      sandbox.available
+    .then((found) =>
+      found.available
         ? logger.info('process sandbox is available')
-        : logger.warn('process sandbox is unavailable', { reason: sandbox.reason }),
+        : logger.warn('process sandbox is unavailable', { reason: found.reason }),
     );
 
+  const uow = new PgUnitOfWork(createDatabase(pool));
   const providers: ModelProviders = {
     claude: new ClaudeModelProvider({
       binary: config.engine.claudeBinary,
@@ -355,6 +358,16 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       agentDir: AGENT_DIR,
       attachmentsDir: home.attachmentsDir,
       redact,
+    }),
+    codex: new CodexModelProvider({
+      sandbox,
+      saveLimits: (limits) =>
+        uow.run(async (tx) => {
+          const stored = await tx.providerLimits.get('codex');
+          await tx.providerLimits.save('codex', mergeSubscriptionLimits(stored, limits));
+        }),
+      redact,
+      now: () => new Date().toISOString(),
     }),
   };
 
@@ -430,7 +443,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       },
     ],
     redact,
-    uow: new PgUnitOfWork(createDatabase(pool)),
+    uow,
     ids: new CryptoIdGenerator(),
     clock,
     logger,

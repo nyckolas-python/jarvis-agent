@@ -23,7 +23,12 @@ import { ForbiddenError } from '../errors.js';
 import type { ArtifactStore } from '../ports/artifact-store.js';
 import type { BranchPublisher } from '../ports/branch-publisher.js';
 import type { ConfigProvider } from '../ports/config-provider.js';
-import type { ModelFailure, ModelProvider, ModelProviders } from '../ports/model-provider.js';
+import type {
+  ModelFailure,
+  ModelProvider,
+  ModelProviders,
+  ProviderBlock,
+} from '../ports/model-provider.js';
 import type { RecurringFinding } from '../ports/review-repository.js';
 import type { WorktreeManager } from '../ports/worktree-manager.js';
 import type { LiveRuns } from '../runs/live-runs.js';
@@ -178,17 +183,20 @@ export class RunReview {
     const openIds = open.map((f) => f.id);
     const startedAt = deps.clock.now();
 
+    // Before either reviewer spends a token: a round that cannot be completed is not started.
+    const blocks = await this.blocks(review, signal);
     const outcomes = await Promise.all(
-      REVIEW_ROLES.map((role) =>
-        this.ask({
+      REVIEW_ROLES.map((role) => {
+        if (blocks.size > 0) return notStarted(role, review[role].provider, blocks);
+        return this.ask({
           role,
           ...review[role],
           cwd: worktree.path,
           prompt: reviewerPrompt({ role, spec, diff, open }),
           openIds,
           signal,
-        }),
-      ),
+        });
+      }),
     );
 
     const failures = outcomes.flatMap((o) => (o.ok ? [] : [o.failure]));
@@ -211,6 +219,7 @@ export class RunReview {
       reviewers: REVIEW_ROLES.map((role) => ({
         role,
         ...review[role],
+        model: review[role].model ?? DEFAULT_MODEL,
         outcome: failures.find((f) => f.role === role)?.reason ?? 'ok',
       })),
       tokens: outcomes.reduce((sum, o) => add(sum, o.tokens), NO_TOKENS),
@@ -227,7 +236,11 @@ export class RunReview {
         headSha,
       });
       for (const failure of failures) {
-        const text = ownerNotice(task.id, failure);
+        // One message per task about the same limit, however often the round is asked for.
+        const told = rounds.some((r) =>
+          r.reviewers.some((x) => x.provider === failure.provider && x.outcome === failure.reason),
+        );
+        const text = told && failure.reason === 'quota' ? null : ownerNotice(task.id, failure);
         if (text === null) continue;
         await deps.messages.post(tx, outbox, {
           threadId: task.threadId,
@@ -252,11 +265,24 @@ export class RunReview {
     };
   }
 
+  private async blocks(
+    review: NonNullable<JarvisConfig['review']>,
+    signal: AbortSignal,
+  ): Promise<ReadonlyMap<string, ProviderBlock>> {
+    const found = new Map<string, ProviderBlock>();
+    for (const provider of new Set(REVIEW_ROLES.map((role) => review[role].provider))) {
+      // A failed check is no verdict: the run itself then tells.
+      const block = await this.deps.providers[provider]?.checkQuota?.(signal).catch(() => null);
+      if (block) found.set(provider, block);
+    }
+    return found;
+  }
+
   /** One reviewer, with its one repeat. */
   private async ask(input: {
     readonly role: ReviewRole;
     readonly provider: 'claude' | 'codex' | 'agy';
-    readonly model: string;
+    readonly model?: string | undefined;
     readonly cwd: string;
     readonly prompt: string;
     readonly openIds: readonly string[];
@@ -282,7 +308,7 @@ export class RunReview {
         cwd,
         prompt: prompt + correction,
         jsonSchema,
-        model,
+        ...(model === undefined ? {} : { model }),
         timeoutMs: REVIEW_TIMEOUT_MS,
         signal,
       });
@@ -293,7 +319,11 @@ export class RunReview {
           ? checkConclusions(parsed.data, openIds)
           : z.prettifyError(parsed.error).slice(0, 1000);
         if (parsed.success && problem === null) {
-          return { ok: true, tokens, answer: { role, provider, model, answer: parsed.data } };
+          return {
+            ok: true,
+            tokens,
+            answer: { role, provider, model: model ?? DEFAULT_MODEL, answer: parsed.data },
+          };
         }
         failure = { role, provider, reason: 'malformed', detail: problem ?? 'unreadable answer' };
       } else {
@@ -314,6 +344,36 @@ export class RunReview {
     }
     return { ok: false, tokens, failure };
   }
+}
+
+/** What a round records for a slot that leaves the model to the provider. */
+const DEFAULT_MODEL = 'default';
+
+const STOP =
+  'Do not call run_review again: ask the owner to wait or to change `review` in the config.';
+
+function notStarted(
+  role: ReviewRole,
+  provider: string,
+  blocks: ReadonlyMap<string, ProviderBlock>,
+): Outcome {
+  const block = blocks.get(provider);
+  const failure: ReviewerFailure =
+    block === undefined
+      ? {
+          role,
+          provider,
+          reason: 'unavailable',
+          detail: `not started: the other reviewer cannot run. ${STOP}`,
+        }
+      : {
+          role,
+          provider,
+          reason: block.status,
+          detail: `${block.detail}. ${STOP}`,
+          ...(block.resetsAt === undefined ? {} : { resetsAt: block.resetsAt }),
+        };
+  return { ok: false, tokens: NO_TOKENS, failure };
 }
 
 const refuse = (

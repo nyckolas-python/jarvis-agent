@@ -10,7 +10,8 @@ export interface ModelRequest {
   readonly prompt: string;
   /** JSON Schema the answer must match; the caller still validates what comes back. */
   readonly jsonSchema: Readonly<Record<string, unknown>>;
-  readonly model: string;
+  /** Left out: the provider's own default model. */
+  readonly model?: string;
   readonly timeoutMs: number;
   /** Aborted when nobody waits for the answer any more. */
   readonly signal?: AbortSignal;
@@ -29,8 +30,16 @@ export type ModelResult = { readonly tokens: TokenUsage | null } & (
     }
 );
 
+/** Why a provider cannot take a request at all, found without calling a model. */
+export interface ProviderBlock {
+  readonly status: 'quota' | 'not_logged_in';
+  readonly detail: string;
+  readonly resetsAt?: string;
+}
+
 export interface ModelProvider {
   run(request: ModelRequest): Promise<ModelResult>;
+  checkQuota?(signal?: AbortSignal): Promise<ProviderBlock | null>;
 }
 
 export type ModelProviders = Partial<Readonly<Record<ProviderName, ModelProvider>>>;
