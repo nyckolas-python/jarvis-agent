@@ -1,6 +1,6 @@
 import { JarvisConfigSchema, type ReviewerAnswer } from '@jarvis/shared';
 import { describe, expect, it } from 'vitest';
-import type { ModelRequest, ModelResult } from '../ports/model-provider.js';
+import type { ModelRequest, ModelResult, ProviderBlock } from '../ports/model-provider.js';
 import { buildTestApp } from '../testing/build-test-app.js';
 
 const TEXT = { title: 'Add /health', body: '## What\nA route.' };
@@ -133,5 +133,77 @@ describe('run_review', () => {
 
     expect(await app.runReview.execute(worker)).toMatchObject({ complete: true, round: 2 });
     expect(requests[2]?.prompt).toContain('no conclusion for F-1');
+  });
+});
+
+describe('run_review with a provider that cannot run', () => {
+  async function withCodex(block: ProviderBlock | null) {
+    const requests: ModelRequest[] = [];
+    const adapter = {
+      run: async (request: ModelRequest) => {
+        requests.push(request);
+        return ok();
+      },
+    };
+    const codex = { current: block };
+    const app = buildTestApp({
+      providers: { claude: adapter, codex: { ...adapter, checkQuota: async () => codex.current } },
+    });
+    const review = JarvisConfigSchema.shape.review.parse({ bugs: { provider: 'codex' } });
+    app.config.set({ ...app.config.current(), review });
+    const { task, thread } = await app.seed.task({ stage: 'Reviewing' });
+    return { app, thread, requests, codex, worker: app.identity.worker(task) };
+  }
+
+  it('starts neither reviewer on a used up limit, tells the owner once and holds open_pr', async () => {
+    const resetsAt = '2027-01-20T00:00:00.000Z';
+    const { app, thread, requests, worker } = await withCodex({
+      status: 'quota',
+      detail: 'the codex usage limit is used up',
+      resetsAt,
+    });
+
+    for (let i = 0; i < 2; i += 1) {
+      expect(await app.runReview.execute(worker)).toMatchObject({
+        complete: false,
+        verdict: null,
+        roundsLeft: 3,
+        failures: [
+          { role: 'spec', reason: 'unavailable' },
+          { role: 'bugs', reason: 'quota', resetsAt },
+        ],
+      });
+    }
+    expect(requests).toEqual([]);
+    const notices = app.messagesOf(thread.id).filter((m) => m.kind === 'system');
+    expect(notices).toHaveLength(1);
+    expect(await app.openPr.execute(worker, TEXT)).toMatchObject({
+      reason: 'review_required',
+      detail: expect.stringContaining('ask_owner'),
+    });
+  });
+
+  it('tells the owner once when both slots are codex and neither is logged in', async () => {
+    const { app, thread, worker } = await withCodex({
+      status: 'not_logged_in',
+      detail: 'no login',
+    });
+    const review = JarvisConfigSchema.shape.review.parse({
+      spec: { provider: 'codex' },
+      bugs: { provider: 'codex' },
+    });
+    app.config.set({ ...app.config.current(), review });
+
+    await app.runReview.execute(worker);
+    await app.runReview.execute(worker);
+
+    expect(app.messagesOf(thread.id).filter((m) => m.kind === 'system')).toHaveLength(1);
+  });
+
+  it('runs both once the block is gone, codex with its own default model', async () => {
+    const { app, requests, worker } = await withCodex(null);
+
+    expect(await app.runReview.execute(worker)).toMatchObject({ verdict: 'pass' });
+    expect(requests.map((r) => r.model)).toEqual(['opus', undefined]);
   });
 });

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { baseBranchOf, type JarvisConfig, type TaskStage } from '@jarvis/shared';
 import {
+  type ReviewRound,
   attachPullRequest,
   openMusts,
   pathsDefiningChecks,
@@ -177,6 +178,24 @@ function uiCheckMissing(
   };
 }
 
+/** A reviewer that cannot run is the owner's to unblock: asking for another round would loop. */
+function blockedReviewer(
+  review: NonNullable<JarvisConfig['review']>,
+  rounds: readonly ReviewRound[],
+): string | null {
+  const last = rounds.at(-1);
+  if (last?.status !== 'incomplete') return null;
+  // A slot the owner has since moved to another provider blocks nothing.
+  const stuck = last.reviewers.find(
+    (r) =>
+      (r.outcome === 'quota' || r.outcome === 'not_logged_in') &&
+      review[r.role].provider === r.provider,
+  );
+  if (stuck === undefined) return null;
+  const why = stuck.outcome === 'quota' ? 'has used up its limit' : 'is not logged in';
+  return `The ${stuck.role} reviewer (${stuck.provider}) ${why}, so no review round can pass. Do not retry in a loop: ask_owner to wait, fix the login or change \`review.${stuck.role}\` in the config, then call run_review.`;
+}
+
 /**
  * ADR-0037 (C-6): with a `review` section, the first pull request of a task needs a round that
  * passed on this commit. When the rounds are used up it opens anyway and says what is still open.
@@ -201,7 +220,9 @@ async function reviewGate(
       refusal: {
         ok: false,
         reason: 'review_required',
-        detail: `No review round has passed on ${sha7(headSha)}. Call run_review, fix the open must findings, commit, and repeat (${closed.length} of ${max} rounds used).`,
+        detail:
+          blockedReviewer(config.review, rounds) ??
+          `No review round has passed on ${sha7(headSha)}. Call run_review, fix the open must findings, commit, and repeat (${closed.length} of ${max} rounds used).`,
       },
     };
   }

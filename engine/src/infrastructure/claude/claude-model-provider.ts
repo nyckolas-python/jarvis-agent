@@ -48,8 +48,7 @@ export function reviewerArgs(request: ModelRequest, deny: readonly string[]): st
     'json',
     '--json-schema',
     JSON.stringify(request.jsonSchema),
-    '--model',
-    request.model,
+    ...(request.model === undefined ? [] : ['--model', request.model]),
     '--max-turns',
     String(MAX_TURNS),
     // No user, project or local settings (so no hooks from the reviewed tree) and file tools

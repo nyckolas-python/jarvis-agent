@@ -264,10 +264,18 @@ describe('review block (ADR-0037)', () => {
     });
   });
 
-  it.each(['codex', 'agy'])('refuses the %s provider with the reason', (provider) => {
-    const result = review({ bugs: { provider } });
+  it('accepts codex, with or without a model', () => {
+    expect(review({ bugs: { provider: 'codex' } }).data?.bugs).toEqual({ provider: 'codex' });
+    expect(review({ spec: { provider: 'codex', model: 'm' } }).data?.spec).toEqual({
+      provider: 'codex',
+      model: 'm',
+    });
+  });
+
+  it('refuses the agy provider with the reason', () => {
+    const result = review({ bugs: { provider: 'agy' } });
     expect(result.success).toBe(false);
-    expect(result.error?.issues[0]?.message).toContain('sandbox');
+    expect(result.error?.issues[0]?.message).toContain('not supported');
   });
 });
 

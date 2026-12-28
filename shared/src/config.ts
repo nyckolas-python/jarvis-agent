@@ -42,15 +42,22 @@ export type ClaudeAiConnector = z.infer<typeof ClaudeAiConnectorSchema>;
 /** The names `git check-ref-format --branch` accepts; the value ends up in git argument lists. */
 const BAD_BRANCH = /^[-/]|[/.]$|\/\/|\.\.|@\{|^@$|(^|\/)\.|\.lock(\/|$)|[\s~^:?*[\\\p{Cc}]/u;
 
-/** Who reviews one focus. Providers other than `claude` arrive with their sandbox (ADR-0037). */
+/**
+ * Who reviews one focus. `codex` runs in the process sandbox (ADR-0039) and takes its own default
+ * model when none is set; `agy` has no adapter yet.
+ */
 const reviewerSlot = z
   .strictObject({
     provider: ProviderNameSchema.default('claude').refine(
-      (provider) => provider === 'claude',
-      'only the claude provider is supported yet; codex and agy need their sandbox first (ADR-0037)',
+      (provider) => provider !== 'agy',
+      'the agy provider is not supported yet (ADR-0037)',
     ),
-    model: modelName.default('opus'),
+    // Not `modelName`: its default would reach codex too.
+    model: z.string().min(1).optional(),
   })
+  .transform((slot) =>
+    slot.provider === 'claude' ? { ...slot, model: slot.model ?? 'opus' } : slot,
+  )
   .prefault({});
 
 export const JarvisConfigSchema = z.strictObject({
