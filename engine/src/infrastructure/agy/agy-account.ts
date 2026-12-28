@@ -59,8 +59,9 @@ export function readLimits(
 ): AgyLimits | null {
   const groups = list(record(record(record(result)['command'])['data'])['groups']).map(record);
   const other = isOtherGroup(model ?? '');
-  const group = groups.find(({ buckets: _, ...about }) => {
-    const said = JSON.stringify(about);
+  const group = groups.find((found) => {
+    // Everything that names the group; the numbers are not part of the name.
+    const said = JSON.stringify({ ...found, buckets: undefined });
     return other ? isOtherGroup(said) : /gemini/i.test(said);
   });
   let fiveHour: SubscriptionWindow | null = null;

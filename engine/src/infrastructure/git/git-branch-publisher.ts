@@ -302,15 +302,7 @@ export class GitBranchPublisher implements BranchPublisher {
       const linked = (path: string) =>
         targets.some((t) => t === '.' || path === t || path.startsWith(`${t}/`));
 
-      const raw = await git([
-        'diff-tree',
-        '-r',
-        '-z',
-        '--no-renames',
-        '--no-commit-id',
-        from,
-        sha,
-      ]);
+      const raw = await git(['diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', from, sha]);
       const fields = raw.split('\0');
       const changes: InstructionChange[] = [];
       for (let i = 0; i + 1 < fields.length; i += 2) {

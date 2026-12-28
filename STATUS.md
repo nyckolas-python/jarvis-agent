@@ -20,6 +20,9 @@ and is half-provisioned, and the laptop sleeps mid-task, so the always-on run is
 
 ## Done
 
+- **Agy reviewer, stage E5** (2026-12-28, ADR-0039 amendment): `agy` can fill a `review` slot; changes to
+  instruction files need the owner's permission before a push. Open: the owner runs `agy:probe` (a real model
+  request in the sandbox is not verified).
 - **Codex reviewer, stage E4** (2026-12-28, ADR-0039 amendment): `codex` can fill a `review` slot; it runs in
   the sandbox, the limit is checked before a round and codex limits are stored (not shown in the UI yet, E8).
   Tried once on the real CLI with a tiny prompt, never on a real diff.

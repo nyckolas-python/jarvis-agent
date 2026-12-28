@@ -19,7 +19,7 @@ protections (permission prompt tool, strict MCP config, deny rules). Other CLIs 
    result (`ok`, `not_logged_in`, `quota`, `malformed`, `timeout`, `unavailable`, plus tokens or
    null). `AgentRunner` does not change.
 2. Providers are named `claude`, `codex`, `agy`. `claude` and `codex` are implemented; `codex` runs inside the
-   engine-built `bwrap` sandbox (ADR-0039). `agy` is rejected by the config until it does. They are reviewers
+   engine-built `bwrap` sandbox (ADR-0039). `agy` is implemented too (ADR-0039 amendment). They are reviewers
    only: the worker stays on Claude. Only official CLIs on a subscription login, never API keys.
 3. With a `review` section in the config, the engine runs two read-only reviewers in parallel on the
    worktree's HEAD (`run_review`, worker only): `spec` and `bugs`.
