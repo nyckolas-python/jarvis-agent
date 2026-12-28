@@ -27,8 +27,6 @@ import {
 
 /** More than any review: a CLI that prints this much is broken. */
 const MAX_OUTPUT_CHARS = 20_000_000;
-/** One argument of a Linux process is limited to 128 KiB. */
-const MAX_PROMPT_ARG_BYTES = 100_000;
 const PROMPT_FILE = 'review-request.md';
 const NOT_LOGGED_IN = 'agy has no valid login; run `agy login` on the engine machine';
 
@@ -163,18 +161,18 @@ export class AgyModelProvider implements ModelProvider {
       const schemaFile = join(scratch, 'schema.json');
       await copyWorkspace(request.cwd, repo);
       await writeFile(schemaFile, JSON.stringify(request.jsonSchema));
-      let prompt = request.prompt;
-      const extra: string[] = [];
-      // Beside the copy, never in it: the branch controls what a path in the copy points at.
-      if (Buffer.byteLength(prompt) > MAX_PROMPT_ARG_BYTES) {
-        const file = join(scratch, PROMPT_FILE);
-        await writeFile(file, prompt);
-        prompt = `Read the whole file ${file} and do what it says.`;
-        extra.push('--add-dir', scratch);
-      }
+      // Never an argument: the command line is readable by other users and may reach the journal.
+      // Beside the copy, not in it: the branch controls what a path in the copy points at.
+      const promptFile = join(scratch, PROMPT_FILE);
+      await writeFile(promptFile, request.prompt);
+      const instruction = `Read the whole file ${promptFile} and do what it says.`;
       const launch = await this.options.sandbox.start({
         command: AGY_COMMAND,
-        args: [...printArgs(prompt, schemaFile, request.model, request.timeoutMs), ...extra],
+        args: [
+          ...printArgs(instruction, schemaFile, request.model, request.timeoutMs),
+          '--add-dir',
+          scratch,
+        ],
         cwd: repo,
         env: AGY_ENV,
         // Read-only: in print mode agy writes files without asking.

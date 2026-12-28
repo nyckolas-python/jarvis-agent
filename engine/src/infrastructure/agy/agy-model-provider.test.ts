@@ -122,12 +122,13 @@ describe('agy review run', () => {
     expect(run?.mounts.slice(1).map((m) => m.source)).toEqual([login.token, login.marker]);
   });
 
-  it('writes a large prompt outside the copy of the branch', async () => {
-    await provider().run({ ...request(), prompt: 'x'.repeat(200_000) });
+  it('passes the prompt as a file outside the copy, never as an argument', async () => {
+    await provider().run({ ...request(), prompt: 'secret code' });
 
     const [run] = sandbox.requests;
     const scratch = run?.mounts[0]?.source ?? '';
     expect(run?.args[1]).toContain(join(scratch, 'review-request.md'));
+    expect(run?.args.join(' ')).not.toContain('secret code');
     expect(run?.args.slice(-2)).toEqual(['--add-dir', scratch]);
   });
 

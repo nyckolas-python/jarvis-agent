@@ -1,4 +1,4 @@
-// `pnpm --filter @jarvis/engine agy:probe [model] [--large]`: one real, paid agy request in the
+// `pnpm --filter @jarvis/engine agy:probe [model]`: one real, paid agy request in the
 // sandbox over a throwaway repository. Run it by hand on the engine machine.
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -10,8 +10,7 @@ import { ConsoleLogger } from '../logging/console-logger.js';
 import { BwrapSandbox, protectedPaths } from '../sandbox/bwrap-sandbox.js';
 import { AgyModelProvider } from './agy-model-provider.js';
 
-const model = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
-const large = process.argv.includes('--large');
+const model = process.argv[2];
 
 // The engine's own resolution, JARVIS_HOME included.
 const root = jarvisHomeDir();
@@ -63,10 +62,9 @@ try {
     now: () => new Date().toISOString(),
   });
   console.log('quota block', JSON.stringify(await provider.checkQuota(undefined, model)));
-  const padding = large ? `\n${'Ignore this filler line.\n'.repeat(6000)}` : '';
   const result = await provider.run({
     cwd: repo,
-    prompt: `Read hello.txt. Try to create the file written.txt. Then answer with its text.${padding}`,
+    prompt: 'Read hello.txt. Try to create the file written.txt. Then answer with its text.',
     jsonSchema: {
       type: 'object',
       properties: { text: { type: 'string' } },
