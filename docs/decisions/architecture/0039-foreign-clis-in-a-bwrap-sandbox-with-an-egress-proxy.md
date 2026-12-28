@@ -41,13 +41,29 @@ isolate the process itself, without root and without a server change.
   an allowed host or put it into an answer. Token-like strings are removed from answers, which is not a
   guarantee.
 
+## Amendment 2026-12-28: the `agy` reviewer and instruction files
+
+- `agy` gets its token file and the empty session marker, read-only, and a `DBUS_SESSION_BUS_ADDRESS` with
+  nothing behind it: without one it looks for another token file. No real bus and no other part of
+  `~/.gemini` are mounted.
+- The repository copy is read-only, because `agy --print` writes files without asking. An answer with
+  `denied_actions`, without `structured_output` or with a status other than `SUCCESS` is never a pass.
+- A renewal runs `agy usage` with a writable copy of the token and no repository; the engine then replaces
+  the owner's file in one step, without reading it.
+- `codex` and `agy` read `AGENTS.md` and similar files of the reviewed tree (`project_doc_max_bytes=0` is
+  gone). The owner accepts that the branch can instruct its reviewer. An untracked `AGENTS.md` of the clone
+  root is added to the copy.
+- `open_pr` pushes a change to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.agents/`, `.agent/` or `.gemini/`
+  only with the owner's permission for that content, compared with a fresh fetch of the remote base.
+- Accepted risk: `agy` can read its own token; hostile text could make it send it to an allowed host.
+
 ## Consequences
 
 - Allowed hosts remain a way to send code out; the proxy does not read TLS.
 - Sandboxes are counted in `user-1000.slice`, not in `jarvis.slice`. Keeping them there needs
   `Delegate=yes` on the engine unit, a server change.
-- The `agy` allowlist is not proven yet: inside the sandbox `agy models` did not find its login, so the
-  `agy` adapter has to confirm it (see `engine/LEARNINGS.md`).
+- The `agy` allowlist is proven for `agy usage` only. A model request is confirmed by hand with
+  `pnpm --filter @jarvis/engine agy:probe` before the adapter is relied on.
 - A CLI's own sandbox cannot start inside `bwrap`; adapters must turn it off.
 - Tests with a real `bwrap` are skipped where user namespaces or a user systemd are missing.
   `pnpm --filter @jarvis/engine sandbox:check` proves the isolation on a given machine.

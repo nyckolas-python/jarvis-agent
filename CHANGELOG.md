@@ -15,6 +15,13 @@ unless they change how people work.
 
 ## 2026-12-28
 
+- **Added:** `agy` as a reviewer: `review.spec.provider` or `review.bugs.provider` may be `agy` (`model`
+  optional). It runs only in the process sandbox, on a read-only copy; a used up quota or no login is
+  reported before a reviewer starts. Before using it, run `pnpm --filter @jarvis/engine agy:probe`.
+- **Added:** a branch that changes `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.agents/`, `.agent/` or
+  `.gemini/` is pushed only after you allow it on a card, whichever provider wrote it.
+- **Changed:** the `codex` and `agy` reviewers read the repository's `AGENTS.md`, also an untracked one in
+  the clone root.
 - **Added:** `codex` as a reviewer: `review.spec.provider` or `review.bugs.provider` may be `codex` (`model`
   optional, then codex's default). It runs only in the process sandbox, on a copy of the task's commit. The
   engine reads the codex limit before a round; with the limit used up or no login no reviewer starts, you get

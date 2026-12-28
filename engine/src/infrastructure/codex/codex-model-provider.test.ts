@@ -135,7 +135,7 @@ describe('codex reviewer', () => {
     const [request] = sandbox.requests;
     expect(request?.allowHosts).toEqual(['chatgpt.com', 'auth.openai.com']);
     expect(request?.args).toContain('danger-full-access');
-    expect(request?.args).toContain('project_doc_max_bytes=0');
+    expect(request?.args).not.toContain('project_doc_max_bytes=0');
     expect(request?.args).not.toContain('--model');
     expect(request?.mounts.map((m) => m.writable ?? false)).toEqual([false, false]);
     expect(request?.mounts[1]).toMatchObject({ source: authFile });

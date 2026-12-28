@@ -11,6 +11,7 @@
     "test:int": "vitest run --project int",
     "typecheck": "tsc --noEmit",
     "sandbox:check": "tsx src/infrastructure/sandbox/check.ts",
+    "agy:probe": "tsx src/infrastructure/agy/probe.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
   },

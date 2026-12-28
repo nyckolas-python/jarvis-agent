@@ -390,6 +390,7 @@ export function createApplication(ports: ApplicationPorts): Application {
       repos: ports.repos,
       eventLog,
       liveRuns,
+      permissions: { request: requestPermission, await: awaitPermission },
       ...(ports.hostConfigured === undefined ? {} : { hostConfigured: ports.hostConfigured }),
     }),
     proposeChecks: new ProposeChecks({

@@ -257,3 +257,7 @@ by hand), then with the old ones removed. See `drizzle/0014` and `0015`.
   `~/.config/antigravity` mounted, read-only and writable, while it works outside. The proxy refused only
   `play.googleapis.com` (telemetry), so the allowlist is not yet proven for a signed-in `agy`; the login
   mounting of the adapter has to find what else it reads.
+  Found (2026-12-28): without `DBUS_SESSION_BUS_ADDRESS` agy reads `antigravity-oauth-token`, not the
+  `antigravity-oauth-token-unified` the login wrote. A dead bus address, that file and the empty
+  `~/.gemini/antigravity-unified-session` are enough. It renews the token by a rename, which fails on a
+  bind-mounted file: mount its directory for that.

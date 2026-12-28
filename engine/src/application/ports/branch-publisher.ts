@@ -18,6 +18,12 @@ export type PushResult =
       readonly detail: string;
     };
 
+export interface InstructionChange {
+  readonly path: string;
+  /** `<mode>:<blob>` in the branch, or `deleted`: a permission covers exactly this content. */
+  readonly content: string;
+}
+
 /**
  * ADR-0022: the engine's own git, run in a task's worktree. The worker never pushes; this does,
  * with the token, an explicit refspec and none of the repository's own config.
@@ -50,6 +56,16 @@ export interface BranchPublisher {
     readonly path: string;
     readonly base?: string;
   }): Promise<string | null>;
+  /**
+   * The instruction files `sha` changes against the base branch as the remote has it now, whatever
+   * the local refs say. `null` when the base cannot be fetched or compared; never throws for that.
+   */
+  instructionChanges(input: {
+    readonly taskId: string;
+    readonly repo: RepoTarget;
+    readonly sha: string;
+    readonly base?: string;
+  }): Promise<readonly InstructionChange[] | null>;
   /** `git diff <base>...HEAD`: the change as text, for reviewers who cannot run git. */
   diff(taskId: string, base?: string): Promise<string>;
   /** `git merge-base HEAD <base>` in the worktree: read-only, no network. */

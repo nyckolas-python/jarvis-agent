@@ -1,10 +1,11 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { isPublishableBranch } from '../../domain/index.js';
+import { join, posix } from 'node:path';
+import { isInstructionFile, isPublishableBranch } from '../../domain/index.js';
 import type {
   BranchPublisher,
   BranchStatus,
+  InstructionChange,
   PushResult,
 } from '../../application/ports/branch-publisher.js';
 import type { RepoTarget } from '../../application/ports/code-host.js';
@@ -241,6 +242,85 @@ export class GitBranchPublisher implements BranchPublisher {
     }
   }
 
+  async instructionChanges(input: {
+    readonly taskId: string;
+    readonly repo: RepoTarget;
+    readonly sha: string;
+    readonly base?: string;
+  }): Promise<readonly InstructionChange[] | null> {
+    const { taskId, repo, sha } = input;
+    if (!TASK_ID.test(taskId)) throw new Error(`Invalid task id: ${JSON.stringify(taskId)}`);
+    if (!SHA.test(sha)) throw new Error(`Invalid commit id: ${JSON.stringify(sha)}`);
+    if (!isSegment(repo.owner) || !isSegment(repo.name)) return null;
+
+    let scratch: string | null = null;
+    try {
+      const objects = (
+        await this.read(taskId, ['rev-parse', '--path-format=absolute', '--git-path', 'objects'])
+      ).trim();
+      scratch = await mkdtemp(join(tmpdir(), 'jarvis-compare-'));
+      const gitDir = join(scratch, 'git');
+      const local = { cwd: gitDir, env: this.baseEnv() };
+      await this.git(['init', '--bare', '--quiet', '--template=', gitDir], {
+        cwd: scratch,
+        env: this.baseEnv(),
+      });
+      await mkdir(join(gitDir, 'objects', 'info'), { recursive: true });
+      await writeFile(join(gitDir, 'objects', 'info', 'alternates'), `${objects}\n`);
+      // A commit-graph in the shared object store is the worker's to write: not trusted.
+      const git = (args: readonly string[]) =>
+        this.git([...READ_ONLY, '-c', 'core.commitGraph=false', ...args], local);
+      // Tells the fetch what is already here.
+      await git(['update-ref', 'refs/heads/head', sha]);
+      const url = this.options.remoteUrl?.(repo) ?? gitUrl(repo);
+      await this.git(
+        [
+          ...HARDENING,
+          'fetch',
+          '--quiet',
+          '--no-tags',
+          url,
+          `refs/heads/${input.base ?? this.options.baseBranch}`,
+        ],
+        {
+          cwd: gitDir,
+          env: this.pushEnv(url, repo),
+          timeoutMs: this.options.pushTimeoutMs ?? PUSH_TIMEOUT_MS,
+        },
+      );
+      const from = (await git(['merge-base', 'FETCH_HEAD', sha])).trim();
+
+      // Where an instruction file of the base or of the branch is a link, its target instructs too.
+      const trees = await Promise.all(
+        [from, sha].map((tree) => git(['ls-tree', '-r', '-z', '--full-tree', tree])),
+      );
+      const links: { path: string; target: string }[] = [];
+      for (const entry of trees.join('').split('\0')) {
+        const [meta, path] = entry.split('\t');
+        const [mode, , blob] = (meta ?? '').split(' ');
+        if (mode !== '120000' || !path || !blob) continue;
+        const target = posix.join(posix.dirname(path), await git(['cat-file', 'blob', blob]));
+        links.push({ path, target: target.replace(/\/$/, '') });
+      }
+      const linked = guardedByLinks(links);
+
+      const raw = await git(['diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', from, sha]);
+      const fields = raw.split('\0');
+      const changes: InstructionChange[] = [];
+      for (let i = 0; i + 1 < fields.length; i += 2) {
+        const [, mode, , blob, status] = (fields[i] ?? '').split(' ');
+        const path = fields[i + 1] ?? '';
+        if (!isInstructionFile(path) && !linked(path)) continue;
+        changes.push({ path, content: status === 'D' ? 'deleted' : `${mode}:${blob}` });
+      }
+      return changes;
+    } catch {
+      return null;
+    } finally {
+      if (scratch !== null) await rm(scratch, { recursive: true, force: true });
+    }
+  }
+
   async mergeBase(taskId: string, baseBranch?: string): Promise<string> {
     const base = await this.baseRef(taskId, baseBranch);
     return (await this.read(taskId, ['merge-base', 'HEAD', base])).trim();
@@ -364,6 +444,36 @@ export class GitBranchPublisher implements BranchPublisher {
     const basic = Buffer.from(basicCredential(this.options.token), 'utf8').toString('base64');
     return { origin: 'https://github.com/', authorization: `basic ${basic}` };
   }
+}
+
+/** A link chain longer than this is not one a repository keeps by accident. */
+const MAX_GUARDED_PATHS = 1000;
+
+/**
+ * Whether a path holds what an instruction file leads to: through chains of links, links to a
+ * directory and links on the way to the target.
+ */
+function guardedByLinks(
+  links: readonly { readonly path: string; readonly target: string }[],
+): (path: string) => boolean {
+  const guarded = new Set<string>();
+  const queue = links.filter((l) => isInstructionFile(l.path)).map((l) => l.target);
+  const under = (path: string, dir: string) =>
+    dir === '.' || path === dir || path.startsWith(`${dir}/`);
+  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+    if (guarded.has(next)) continue;
+    // Fail closed: the caller answers that the change cannot be judged.
+    if (guarded.size >= MAX_GUARDED_PATHS) throw new Error('too many linked instruction files');
+    guarded.add(next);
+    for (const { path, target } of links) {
+      if (under(path, next)) queue.push(target);
+      else if (next.startsWith(`${path}/`)) {
+        guarded.add(path);
+        queue.push(posix.join(target, next.slice(path.length + 1)));
+      }
+    }
+  }
+  return (path) => [...guarded].some((dir) => under(path, dir));
 }
 
 /** ADR-0022: neutralised on every command that runs in or against a repository the worker can write. */

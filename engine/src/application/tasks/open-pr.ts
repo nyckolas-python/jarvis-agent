@@ -16,9 +16,15 @@ import {
 import { redOnBase } from './base-comparison.js';
 import { ForbiddenError } from '../errors.js';
 import { newWatch } from '../code-host/new-watch.js';
+import type { AwaitPermission } from '../permissions/await-permission.js';
+import type { RequestPermission } from '../permissions/request-permission.js';
 import type { BodyOf } from '../conversation/message-bodies.js';
 import type { ArtifactStore } from '../ports/artifact-store.js';
-import type { BranchPublisher, BranchStatus } from '../ports/branch-publisher.js';
+import type {
+  BranchPublisher,
+  BranchStatus,
+  InstructionChange,
+} from '../ports/branch-publisher.js';
 import type { CheckResult, CheckRunner } from '../ports/check-runner.js';
 import type { CodeHost, RepoTarget } from '../ports/code-host.js';
 import type { ConfigProvider } from '../ports/config-provider.js';
@@ -69,6 +75,7 @@ export type OpenPrRefusal =
   | 'push_rejected'
   | 'host_unconfigured'
   | 'host_error'
+  | 'instructions_declined'
   | 'repo_unknown'
   | 'title_and_body_required'
   | 'skip_not_allowed'
@@ -120,12 +127,18 @@ export interface OpenPrDeps extends TaskDeps {
   readonly repos: RepoResolver;
   readonly eventLog: RunEventLog;
   readonly liveRuns: LiveRuns;
+  readonly permissions: {
+    readonly request: RequestPermission;
+    readonly await: AwaitPermission;
+  };
   /**
    * False when the engine has no GitHub token: nothing could be pushed, so the gate is not run
    * either. Composition root only; tests leave it out.
    */
   readonly hostConfigured?: boolean;
 }
+
+const INSTRUCTIONS_TOOL = 'jarvis:instruction_files';
 
 /** The stages `open_pr` may be called from (ADR-0022). `Verifying` is what the engine itself sets. */
 const ALLOWED_STAGES: readonly TaskStage[] = ['Implementing', 'Verifying', 'Reviewing', 'Fixing'];
@@ -538,6 +551,9 @@ export class OpenPr {
     const review = await reviewGate(deps, task, headSha);
     if (review !== null && 'refusal' in review) return review.refusal;
 
+    const blocked = await this.instructionGate(identity, task, journal, headSha, repo);
+    if (blocked !== null) return blocked;
+
     const commands = await this.commandsFor(identity, task, journal, worktree.path, repo);
     if (commands === null) {
       return {
@@ -627,6 +643,65 @@ export class OpenPr {
           ? input
           : { ...input, body: `${input.body.trimEnd()}\n\n${review.section}` },
     });
+  }
+
+  /**
+   * A branch that changes the files agents take orders from is pushed only with the owner's
+   * permission for exactly that content, whoever wrote the change.
+   */
+  private async instructionGate(
+    identity: RunIdentity,
+    task: Task,
+    journal: readonly TaskEvent[],
+    headSha: string,
+    repo: RepoTarget,
+  ): Promise<OpenPrResult | null> {
+    const changes = await this.deps.branchPublisher.instructionChanges({
+      taskId: task.id,
+      repo,
+      sha: headSha,
+      base: baseOf(this.deps.config.current(), task),
+    });
+    if (changes === null) {
+      return {
+        ok: false,
+        reason: 'host_error',
+        detail:
+          'The base branch could not be fetched and compared, so changes to instruction files cannot be ruled out. Nothing was pushed; call open_pr again.',
+      };
+    }
+    const allowed = new Set(
+      journal
+        .filter((event) => event.type === 'instructions_allowed')
+        .flatMap((event) => strings(event.data['files'])),
+    );
+    const key = (change: InstructionChange) => `${change.path}@${change.content}`;
+    const wanting = changes.filter((change) => !allowed.has(key(change)));
+    if (wanting.length === 0) return null;
+
+    const listed = wanting
+      .map((c) => (c.content === 'deleted' ? `${c.path} (deleted)` : c.path))
+      .join(', ');
+    const permissionId = await this.deps.permissions.request.execute(identity, {
+      tool_name: INSTRUCTIONS_TOOL,
+      description: `${task.id} changes files that agents take instructions from: ${listed}. Allow to push this content to the pull request, deny to push nothing.`,
+      input: { commit: headSha, files: wanting.map(key) },
+    });
+    const answer = await this.deps.permissions.await.execute(permissionId);
+    if (answer.behavior !== 'allow') {
+      return {
+        ok: false,
+        reason: 'instructions_declined',
+        detail: `The owner did not allow the changes to ${listed} (${answer.message}). Nothing was pushed: undo them or ask_owner.`,
+      };
+    }
+    await transact(this.deps, (tx) =>
+      this.deps.writer.note(tx, task.id, 'instructions_allowed', 'system', {
+        files: wanting.map(key),
+        headSha,
+      }),
+    );
+    return null;
   }
 
   /**
