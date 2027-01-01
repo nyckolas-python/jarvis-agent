@@ -34,7 +34,11 @@ class FakeSandbox implements ProcessSandbox {
   expired = false;
   renews = true;
   unavailable: string | null = null;
-  printed = answer();
+  /** What the run was given on stdin. */
+  sent = '';
+  /** The codes of the request that the answer returns. */
+  echo = (codes: string[]) => codes;
+  printed: string | null = null;
 
   availability = async () => ({ available: true }) as const;
 
@@ -46,8 +50,11 @@ class FakeSandbox implements ProcessSandbox {
     const stdin = new PassThrough();
     const stdout = new PassThrough();
     const stderr = new PassThrough();
+    let input = '';
+    stdin.on('data', (chunk: Buffer) => (input += chunk.toString()));
     const done = new Promise<SandboxExit>((resolve) => {
       stdin.on('finish', async () => {
+        if (request.args[0] !== 'usage') this.sent = input;
         stdout.end(await this.reply(request));
         stderr.end();
         stdout.on('end', () => resolve({ code: 0, signal: null, reason: 'exited', refused: [] }));
@@ -59,8 +66,21 @@ class FakeSandbox implements ProcessSandbox {
     };
   }
 
+  content(): string {
+    return (JSON.parse(this.sent) as { message: { content: string } }).message.content;
+  }
+
+  private stream(): string {
+    const codes = [...this.content().matchAll(/\[receipt: ([0-9a-f]+)\]/g)].map((m) => m[1] ?? '');
+    const structured = { findings: [], receipts: this.echo(codes) };
+    const result = JSON.parse(answer({ structured_output: structured })) as object;
+    return [JSON.stringify({ event: 'init' }), JSON.stringify({ event: 'result', result })].join(
+      '\n',
+    );
+  }
+
   private async reply(request: SandboxRequest): Promise<string> {
-    if (request.args[0] !== 'usage') return this.printed;
+    if (request.args[0] !== 'usage') return this.printed ?? this.stream();
     const directory = request.mounts.find((m) => m.writable)?.source;
     if (directory !== undefined) {
       if (!this.renews) return 'Please sign in';
@@ -122,14 +142,30 @@ describe('agy review run', () => {
     expect(run?.mounts.slice(1).map((m) => m.source)).toEqual([login.token, login.marker]);
   });
 
-  it('passes the prompt as a file outside the copy, never as an argument', async () => {
-    await provider().run({ ...request(), prompt: 'secret code' });
+  it('sends the whole request on stdin, never as an argument or a file', async () => {
+    const prompt = `${'line of the diff\n'.repeat(2000)}secret ending`;
 
+    const result = await provider().run({ ...request(), prompt });
+
+    expect(result.status).toBe('ok');
     const [run] = sandbox.requests;
-    const scratch = run?.mounts[0]?.source ?? '';
-    expect(run?.args[1]).toContain(join(scratch, 'review-request.md'));
-    expect(run?.args.join(' ')).not.toContain('secret code');
-    expect(run?.args.slice(-2)).toEqual(['--add-dir', scratch]);
+    expect(run?.args[0]).toBe('--print=');
+    expect(run?.args).toContain('--input-format');
+    expect(run?.args).not.toContain('--add-dir');
+    expect(run?.args.join(' ')).not.toContain('secret ending');
+    expect(sandbox.content().replace(/\[receipt: [0-9a-f]+\]\n/g, '')).toContain(prompt);
+  });
+
+  it('never passes an answer that lacks a code of the request', async () => {
+    const prompt = 'x'.repeat(10_000);
+    sandbox.echo = (codes) => codes.slice(0, -1);
+    expect(await provider().run({ ...request(), prompt })).toMatchObject({ status: 'malformed' });
+
+    sandbox.echo = () => [];
+    expect(await provider().run(request())).toMatchObject({ status: 'malformed' });
+
+    sandbox.printed = answer();
+    expect(await provider().run(request())).toMatchObject({ status: 'malformed' });
   });
 
   it('starts nothing without a login', async () => {

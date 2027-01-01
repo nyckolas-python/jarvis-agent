@@ -57,6 +57,16 @@ isolate the process itself, without root and without a server change.
   only with the owner's permission for that content, compared with a fresh fetch of the remote base.
 - Accepted risk: `agy` can read its own token; hostile text could make it send it to an allowed host.
 
+## Amendment 2027-01-01: delivery of the `agy` request
+
+- The request goes to `agy` on stdin as one `--input-format stream-json` message, never as an argument and
+  no longer as a file the model is asked to read.
+- Random codes are placed at least every 4000 characters of the request and after its end. An answer that
+  does not return all of them is `malformed`, so it never makes a round pass. This proves that every part
+  reached the model's context, not that the model weighed every line.
+- Where an instruction file is a link, it is resolved as the filesystem does it, for the base and the
+  branch separately; every link passed on the way needs the same permission as the target.
+
 ## Consequences
 
 - Allowed hosts remain a way to send code out; the proxy does not read TLS.

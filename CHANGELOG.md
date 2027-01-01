@@ -13,6 +13,13 @@ its bullet in that commit. Nothing is written after a deploy: the commit the ser
 or the operator and ends with the PR number or the short sha. Docs-only and test-only commits are left out
 unless they change how people work.
 
+## 2027-01-01
+
+- **Fixed:** an `agy` review round can no longer pass without proof that the whole request reached the model:
+  the request goes on stdin with codes through its length, and the answer must return all of them.
+- **Fixed:** a link with `..` after a linked directory no longer hides which file an instruction file leads
+  to, so changing that file needs your permission.
+
 ## 2026-12-28
 
 - **Added:** `agy` as a reviewer: `review.spec.provider` or `review.bugs.provider` may be `agy` (`model`
