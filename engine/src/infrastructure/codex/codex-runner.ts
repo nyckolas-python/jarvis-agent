@@ -46,14 +46,15 @@ export interface CodexRunnerOptions {
 }
 
 /** The same tools the claude executor hides from these kinds of task. */
-const STATS_TOOLS = ['task_stats', 'period_stats'];
+// No UI check for codex: a dev server would run its code with a network the sandbox does not give.
+const STATS_TOOLS = ['task_stats', 'period_stats', 'start_dev_server', 'stop_dev_server'];
 const NOT_FOR_RESEARCH = [
+  'start_dev_server',
+  'stop_dev_server',
   'submit_spec_for_approval',
   'propose_checks',
   'open_pr',
   'pr_status',
-  'start_dev_server',
-  'stop_dev_server',
   'comment_on_pr',
 ];
 const LOGIN_FAILED = 'codex has no valid login; run `codex login` on the engine machine';
@@ -100,6 +101,10 @@ class Execution implements RunHandle {
   private stopRequested = false;
   private settled = false;
   private turns = 0;
+  /** Finished tool items: the scheduler reads one turn as "did no work". */
+  private steps = 0;
+  private lastMessage = '';
+  private preface = '';
   private endedTurn: string | undefined;
   private usageSeen = 0;
   private usage: TokenUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -203,7 +208,7 @@ class Execution implements RunHandle {
     this.threadId = await this.openThread(server);
     const threadId = this.threadId;
     this.enqueue(() => this.listener.session(threadId));
-    await this.startTurn([spec.firstMessage, ...this.queued.splice(0)].join('\n\n'));
+    await this.startTurn([this.preface + spec.firstMessage, ...this.queued.splice(0)].join('\n\n'));
   }
 
   private async openThread(server: AppServer): Promise<string> {
@@ -231,6 +236,8 @@ class Execution implements RunHandle {
         // The session files are gone, or the id is another executor's: start over.
         const message = `the earlier codex session cannot be resumed: ${(error as Error).message}`;
         this.emit({ kind: 'system', payload: { subtype: 'session_lost', message } });
+        this.preface =
+          'Your earlier session is lost. Read context.md, spec.md, plan.md, tasks.md and decisions.md in artifactsDir and `git log` before anything else.\n\n';
       }
     }
     const dynamicTools = this.tools.map(({ name, description, inputSchema }) => ({
@@ -288,8 +295,10 @@ class Execution implements RunHandle {
     const toolUseId = String(item['id']);
     const type = item['type'];
     if (type === 'agentMessage') {
-      this.emit({ kind: 'text', payload: { text: String(item['text']) } });
+      this.lastMessage = String(item['text']);
+      this.emit({ kind: 'text', payload: { text: this.lastMessage } });
     } else if (type === 'commandExecution' || type === 'fileChange' || type === 'dynamicToolCall') {
+      this.steps += 1;
       const content =
         type === 'commandExecution'
           ? String(item['aggregatedOutput'] ?? '')
@@ -351,7 +360,12 @@ class Execution implements RunHandle {
         this.end(this.failure(`codex: ${failed.message}`)),
       );
     }
-    this.end({ type: 'result', subtype: 'success', ...this.totals() });
+    this.end({
+      type: 'result',
+      subtype: 'success',
+      ...(this.lastMessage === '' ? {} : { message: this.clean(this.lastMessage) }),
+      ...this.totals(),
+    });
   }
 
   private async limitReached(): Promise<void> {
@@ -366,7 +380,7 @@ class Execution implements RunHandle {
     const model = this.spec.model === '' ? 'codex' : this.spec.model;
     return {
       costUsd: 0,
-      turns: this.turns,
+      turns: this.turns + this.steps,
       usage: this.usage,
       modelUsage: { [model]: { ...this.usage, costUsd: 0 } },
     };

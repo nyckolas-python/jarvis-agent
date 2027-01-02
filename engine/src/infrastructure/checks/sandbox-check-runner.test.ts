@@ -1,3 +1,7 @@
+import { mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import type { CheckRunner, CheckRunSpec } from '../../application/ports/check-runner.js';
 import type { ProcessSandbox } from '../../application/ports/process-sandbox.js';
@@ -40,5 +44,29 @@ describe('SandboxCheckRunner', () => {
 
     expect(host.run).toHaveBeenCalledOnce();
     expect(sandbox.start).not.toHaveBeenCalled();
+  });
+
+  it('does not write a check log through a planted link', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'check-log-'));
+    const victim = join(dir, 'victim');
+    const logPath = join(dir, 'checks.log');
+    await writeFile(victim, 'untouched');
+    await symlink(victim, logPath);
+    const { host, sandbox } = build();
+    sandbox.start = async () => ({
+      status: 'ok',
+      process: {
+        stdin: new PassThrough(),
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+        done: Promise.resolve({ code: 0, signal: null, reason: 'exited', refused: [] }),
+        kill: () => {},
+      },
+    });
+    const runner = new SandboxCheckRunner({ host, sandbox, path: '/usr/bin', allowHosts: [] });
+
+    await expect(runner.run({ ...spec(true), cwd: dir, logPath })).rejects.toThrow();
+
+    expect(await readFile(victim, 'utf8')).toBe('untouched');
   });
 });

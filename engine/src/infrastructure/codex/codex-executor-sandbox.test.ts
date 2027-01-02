@@ -33,6 +33,7 @@ describe('executorRequest', () => {
     expect(got.mounts.map((m) => [m.target ?? m.source, m.writable === true])).toEqual([
       [cwd, true],
       [join(root, 'task'), true],
+      [join(root, 'task', 'checks'), false],
       [join(cwd, '.git'), false],
       [join(root, 'repo', '.git'), false],
       [join(cwd, '.codex'), false],

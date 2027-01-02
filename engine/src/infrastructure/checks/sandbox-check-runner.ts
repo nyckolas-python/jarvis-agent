@@ -1,4 +1,5 @@
-import { appendFile, mkdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type {
   CheckResult,
@@ -37,8 +38,11 @@ export class SandboxCheckRunner implements CheckRunner {
         command: 'sh',
         args: ['-c', command],
         cwd: spec.cwd,
-        env: { HOME: '/tmp', PATH: this.options.path ?? '/usr/bin:/bin' },
-        mounts: [{ source: spec.cwd, writable: true }, ...(await gitMounts(spec.cwd))],
+        env: { CI: 'true', HOME: '/tmp', PATH: this.options.path ?? '/usr/bin:/bin' },
+        mounts: [
+          { source: spec.cwd, writable: true }, // The engine's own clean checkout of the base has no such pointer: nothing to mount then.
+          ...(await gitMounts(spec.cwd).catch(() => [])),
+        ],
         allowHosts: this.options.allowHosts,
         timeoutMs: spec.timeoutMs,
         signal: spec.signal,
@@ -62,7 +66,10 @@ export class SandboxCheckRunner implements CheckRunner {
       }, 30_000);
       const exit = await child.done.finally(() => clearInterval(progress));
       const shown = tail.trimEnd().split('\n').slice(-TAIL_LINES).join('\n').slice(-TAIL_CHARS);
-      await appendFile(spec.logPath, `$ ${command}\n${shown}\n[exit ${String(exit.code)}]\n`);
+      // Never through a link: the log sits beside files the sandboxed executor can write.
+      await writeFile(spec.logPath, `$ ${command}\n${shown}\n[exit ${String(exit.code)}]\n`, {
+        flag: constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
+      });
       if (exit.code === 127) return { results, unavailable: { command, detail: shown } };
       results.push({
         command,

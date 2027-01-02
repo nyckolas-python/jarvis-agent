@@ -121,7 +121,7 @@ export class RunSink implements RunListener {
         );
         const earlierCost = earlierRuns.reduce((sum, other) => sum + other.costUsd, 0);
         const done =
-          outcome.type === 'result'
+          outcome.type === 'result' && run.provider === DEFAULT_PROVIDER
             ? {
                 ...finished,
                 costUsd: Math.max(0, finished.costUsd - earlierCost),

@@ -55,6 +55,12 @@ async function codexDirs(dir: string): Promise<string[]> {
   return found;
 }
 
+async function checksDir(artifactsDir: string): Promise<string> {
+  const dir = join(artifactsDir, 'checks');
+  await mkdir(dir, { recursive: true });
+  return dir;
+}
+
 /** ADR-0039: what a codex executor run sees. Later mounts lie over earlier ones. */
 export async function executorRequest(input: ExecutorSandboxInput): Promise<SandboxRequest> {
   const { cwd, artifactsDir, sessionsDir, emptyDir } = input;
@@ -66,7 +72,10 @@ export async function executorRequest(input: ExecutorSandboxInput): Promise<Sand
     env: CODEX_ENV,
     mounts: [
       { source: cwd, writable: !input.readOnlyWorktree },
-      ...(artifactsDir === undefined ? [] : [{ source: artifactsDir, writable: true }]),
+      // `checks/` read-only over it: the engine writes logs there and must not follow a planted link.
+      ...(artifactsDir === undefined
+        ? []
+        : [{ source: artifactsDir, writable: true }, { source: await checksDir(artifactsDir) }]),
       ...(await gitMounts(cwd)),
       ...(await codexDirs(cwd)).map((target) => ({ source: emptyDir, target })),
       ...input.skillDirs.map((source) => ({ source })),

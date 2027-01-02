@@ -64,6 +64,8 @@ interface Skipped {
 /** What a check looked like to the worker: the result plus nothing the engine keeps to itself. */
 export type CheckResultDto = CheckResult;
 
+const UI_NOT_CHECKED = 'UI check: not run, it is not available for this task.';
+
 export type OpenPrRefusal =
   | 'wrong_stage'
   | 'already_running'
@@ -644,9 +646,17 @@ export class OpenPr {
       skipped,
       status: after.status,
       input:
-        review === null || input.body === undefined
+        input.body === undefined
           ? input
-          : { ...input, body: `${input.body.trimEnd()}\n\n${review.section}` },
+          : {
+              ...input,
+              body: [
+                input.body.trimEnd(),
+                // Said by the engine, not left to the worker: these tasks skip the UI gate.
+                ...(task.provider === DEFAULT_PROVIDER ? [] : [UI_NOT_CHECKED]),
+                ...(review === null ? [] : [review.section]),
+              ].join('\n\n'),
+            },
     });
   }
 
@@ -906,6 +916,7 @@ export class OpenPr {
       outcome.unavailable === null && reds.length > 0
         ? await redOnBase(deps, {
             taskId: task.id,
+            sandboxed: task.provider !== DEFAULT_PROVIDER,
             base: baseOf(deps.config.current(), task),
             reds,
             timeoutMs: limits.checkTimeoutMinutes * 60_000,

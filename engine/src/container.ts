@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { mergeSubscriptionLimits, repoSlug } from './domain/index.js';
 import type { ModelProviders } from './application/ports/model-provider.js';
 import { ClaudeModelProvider } from './infrastructure/claude/claude-model-provider.js';
@@ -370,8 +370,12 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
         spec.runToken,
       ) as unknown as ToolServer,
     paths: (spec) => {
-      const artifactsDir = join(home.root, 'tasks', spec.taskId ?? spec.threadId);
-      return { artifactsDir, sessionsDir: join(artifactsDir, 'codex-sessions') };
+      const id = spec.taskId ?? spec.threadId;
+      // Outside everything codex can write: a link planted there would become a writable mount.
+      return {
+        artifactsDir: join(home.root, 'tasks', id),
+        sessionsDir: join(home.root, 'codex-sessions', id),
+      };
     },
     instructions: async (spec) => {
       const rules = await buildSystemPrompt(
@@ -382,7 +386,8 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       return `${rules}\n\n${await readFile(join(AGENT_DIR, 'prompts/codex.md'), 'utf8')}`;
     },
     skillDirs: [join(AGENT_DIR, 'skills')],
-    timeoutMs: () => provider.current().limits.taskTimeoutMinutes * 60_000,
+    // A safety cap only: the task limit counts active time, this timer also counts waiting on cards.
+    timeoutMs: () => provider.current().limits.taskTimeoutMinutes * 8 * 60_000,
     baseBranch: config.repo.baseBranch,
     env: options.env,
     redact,
@@ -507,6 +512,14 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       }),
   });
 
+  const artifactStore = new FileArtifactStore(join(home.root, 'tasks'));
+  // Codex session files live beside the artifacts and go with them.
+  const removeArtifacts = artifactStore.remove.bind(artifactStore);
+  artifactStore.remove = async (taskId) => {
+    await rm(join(home.root, 'codex-sessions', taskId), { recursive: true, force: true });
+    await removeArtifacts(taskId);
+  };
+
   const app = createApplication({
     // The adapter wired above (`runner`) is what makes a provider an executor.
     providerRegistry: [
@@ -545,7 +558,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
             },
           }),
     }),
-    artifacts: new FileArtifactStore(join(home.root, 'tasks')),
+    artifacts: artifactStore,
     attachments: new FileAttachmentStore(home.attachmentsDir),
     devServers,
     capabilities,
