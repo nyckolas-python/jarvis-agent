@@ -207,8 +207,8 @@ describe('agy quota and login', () => {
   it('blocks nothing on a used up window in the usage report', async () => {
     sandbox.claude = 0;
 
-    expect(await provider().checkQuota(undefined, 'Gemini Neon (Low)')).toBeNull();
-    expect(await provider().checkQuota(undefined, 'Claude Opus')).toBeNull();
+    expect(await provider().checkQuota()).toBeNull();
+    expect(await provider().checkQuota()).toBeNull();
     expect(saved[0]?.fiveHour?.utilization).toBe(0.5);
     expect(sandbox.requests.every((r) => r.args[0] === 'usage')).toBe(true);
   });

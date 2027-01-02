@@ -132,7 +132,7 @@ export class AgyModelProvider implements ModelProvider {
   }
 
   /** Costs no tokens. Only a dead login blocks: the run itself tells whether the quota is used up. */
-  async checkQuota(signal?: AbortSignal, model?: string): Promise<ProviderBlock | null> {
+  async checkQuota(signal?: AbortSignal): Promise<ProviderBlock | null> {
     const loggedOut: ProviderBlock = { status: 'not_logged_in', detail: NOT_LOGGED_IN };
     if (!(await hasLogin(this.login))) return loggedOut;
     let reply = await this.account.usage(signal);

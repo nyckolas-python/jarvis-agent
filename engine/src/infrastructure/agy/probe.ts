@@ -61,7 +61,7 @@ try {
     redact: (text) => text,
     now: () => new Date().toISOString(),
   });
-  console.log('quota block', JSON.stringify(await provider.checkQuota(undefined, model)));
+  console.log('quota block', JSON.stringify(await provider.checkQuota()));
   const result = await provider.run({
     cwd: repo,
     prompt: 'Read hello.txt. Try to create the file written.txt. Then answer with its text.',
