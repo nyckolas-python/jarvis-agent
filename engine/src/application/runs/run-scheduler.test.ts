@@ -339,12 +339,6 @@ describe('RunScheduler expired claude login', () => {
 
     dead = true;
     await a.runner.forTask(taskId)?.exit({ type: 'exit', code: null, message: 'no login' });
-    console.log(
-      'DBG',
-      [...a.db.tables.runs.values()].map((r) => [r.status, r.stopReason, r.role]),
-      a.db.tables.tasks.get(taskId)?.stage,
-      systemTexts(a, thread.id),
-    );
     await vi.waitFor(async () => expect(await a.scheduler.isQueued(taskId)).toBe(true));
     expect(systemTexts(a, thread.id).join()).toContain('agy login has expired');
   });

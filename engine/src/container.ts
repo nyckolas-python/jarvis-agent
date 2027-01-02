@@ -562,6 +562,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
   artifactStore.remove = async (taskId) => {
     await rm(join(home.root, 'codex-sessions', taskId), { recursive: true, force: true });
     await rm(join(home.root, 'agy-sessions', taskId), { recursive: true, force: true });
+    await rm(join(home.root, 'agy-sessions', `${taskId}.unsent`), { force: true });
     await removeArtifacts(taskId);
   };
 

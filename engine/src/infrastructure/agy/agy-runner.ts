@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { TokenUsage } from '@jarvis/shared';
 import type {
   AgentRunner,
@@ -142,6 +142,8 @@ class Execution implements RunHandle {
   private turnUsage: TokenUsage | undefined;
   private stderrTail = '';
   private readonly queued: string[] = [];
+  /** Whether a turn of this run got an answer. */
+  private heard = false;
   private readonly shown = new Set<string>();
   private chain: Promise<void> = Promise.resolve();
   private readonly finished: Promise<void>;
@@ -234,8 +236,13 @@ class Execution implements RunHandle {
           ? 'ran out of time'
           : `exited with code ${exit.code ?? 'unknown'} before the turn ended`;
       const tail = this.clean(this.stderrTail.trim());
-      if (LOGIN_EXPIRED.test(tail)) return this.fail(LOGIN_FAILED, exit.code);
-      if (QUOTA.test(tail)) return this.finish(this.limited(undefined));
+      // A run that ran out of time says nothing about the login or the quota.
+      if (exit.reason !== 'timeout') {
+        if (LOGIN_EXPIRED.test(tail)) return this.fail(LOGIN_FAILED, exit.code);
+        if (QUOTA.test(tail)) {
+          return this.readUsage().then((limits) => this.finish(this.limited(limits?.resetsAt)));
+        }
+      }
       return this.fail(`agy ${how}${tail ? `: ${tail}` : ''}`, exit.code);
     });
     if (this.stopRequested) return child.kill();
@@ -249,7 +256,9 @@ class Execution implements RunHandle {
     if (spec.model !== '') {
       await client.call('session/set_model', { sessionId: this.sessionId, modelId: spec.model });
     }
-    await this.prompt([preface + spec.firstMessage, ...this.queued.splice(0)].join('\n\n'));
+    const earlier = await readFile(this.unsentFile(), 'utf8').catch(() => '');
+    const first = earlier === '' ? spec.firstMessage : `${earlier}\n\n${spec.firstMessage}`;
+    await this.prompt([preface + first, ...this.queued.splice(0)].join('\n\n'));
   }
 
   /** Opens or resumes the session; returns what has to open its first prompt. */
@@ -299,6 +308,9 @@ class Execution implements RunHandle {
     this.prompting = false;
     this.flushMessage();
     this.addUsage(record(reply['usage']));
+    // The session has the input now.
+    this.heard = true;
+    await rm(this.unsentFile(), { force: true }).catch(() => {});
     this.usage = plus(this.usage, this.turnUsage ?? usageOf({}));
     if (this.outcome !== undefined) return;
     const why = String(reply['stopReason']);
@@ -340,7 +352,7 @@ class Execution implements RunHandle {
     this.flushMessage();
     if (LOGIN_EXPIRED.test(said)) return this.end(this.failure(LOGIN_FAILED));
     const limits = await this.readUsage();
-    if (this.outcome !== undefined) return;
+    if (this.settled || this.stopRequested || this.outcome !== undefined) return;
     if (limits?.exhausted === true || QUOTA.test(said)) {
       return this.end(this.limited(limits?.resetsAt));
     }
@@ -501,6 +513,23 @@ class Execution implements RunHandle {
     return this.finish({ type: 'exit', code, message });
   }
 
+  /** Beside the state folder, not in it: agy must not be able to plant a link the host writes through. */
+  private unsentFile(): string {
+    return `${this.options.paths(this.spec).stateDir}.unsent`;
+  }
+
+  /**
+   * The engine counts a run's input as delivered when the run starts. What agy never took (no quota,
+   * no login, a failed turn) is kept for the task's next run.
+   */
+  private async keepUnsent(): Promise<void> {
+    const unsent = [...(this.heard ? [] : [this.spec.firstMessage]), ...this.queued.splice(0)];
+    if (unsent.length === 0) return;
+    const file = this.unsentFile();
+    await mkdir(dirname(file), { recursive: true });
+    await appendFile(file, `${unsent.join('\n\n')}\n\n`);
+  }
+
   private async finish(outcome: RunOutcome): Promise<void> {
     if (this.settled) return;
     this.settled = true;
@@ -511,6 +540,7 @@ class Execution implements RunHandle {
     const gone = (path: string) => rm(path, { recursive: true, force: true }).catch(() => {});
     if (this.stateDir !== undefined) await gone(tokenCopy(this.stateDir));
     if (this.scratch !== undefined) await gone(this.scratch);
+    await this.keepUnsent().catch(() => {});
     this.enqueue(() => this.listener.exit(outcome));
     await this.chain;
     this.resolveFinished();

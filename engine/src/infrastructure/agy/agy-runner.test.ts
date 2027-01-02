@@ -275,6 +275,12 @@ describe('AgyRunner', () => {
     expect(got.prompts[1]).toBe('one more');
   });
 
+  it('keeps the input of a run that had no quota for the next run', async () => {
+    await run(async () => {}, {}, { left: 0 });
+    const got = await run(async () => {}, { firstMessage: 'go on' });
+    expect(got.prompts[0]).toMatch(/do it[\s\S]*go on$/);
+  });
+
   it('starts over when the session is gone', async () => {
     const got = await run(
       async () => {},
