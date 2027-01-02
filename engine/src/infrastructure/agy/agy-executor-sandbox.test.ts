@@ -62,6 +62,7 @@ describe('agy executorRequest', () => {
       DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent',
     });
     expect(got.allowHosts).toContain('registry.npmjs.org');
+    expect(got.allowHosts).not.toContain('www.googleapis.com');
     expect(got.allowHosts.some((host) => /github|bitbucket/.test(host))).toBe(false);
   });
 

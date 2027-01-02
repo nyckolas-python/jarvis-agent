@@ -21,8 +21,14 @@ import {
   type AgyLogin,
 } from './agy-sandbox.js';
 
-/** Package installs, as for codex; git hosts stay out, so nothing can be pushed. */
-export const EXECUTOR_HOSTS = [...AGY_HOSTS, 'registry.npmjs.org'];
+/**
+ * Package installs, as for codex; git hosts stay out, so nothing can be pushed. A run works without
+ * `www.googleapis.com`, which serves far more than agy (Drive included); only `agy usage` needs it.
+ */
+export const EXECUTOR_HOSTS = [
+  ...AGY_HOSTS.filter((host) => host !== 'www.googleapis.com'),
+  'registry.npmjs.org',
+];
 /** The permission protocol was observed on these; another version may act without asking. */
 export const VERIFIED_AGY_VERSIONS: readonly string[] = ['1.6.4'];
 
