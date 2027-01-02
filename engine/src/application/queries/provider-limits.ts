@@ -88,6 +88,8 @@ export class LimitsPoller {
     const reason = await source.unavailable().catch(() => 'Its availability cannot be checked');
     if (reason !== null) {
       this.unavailable.set(provider, reason);
+      // Counts as an attempt: a provider nobody logged in to must not be probed on every request.
+      this.attempted.set(provider, now);
       return reason !== before;
     }
     this.unavailable.delete(provider);

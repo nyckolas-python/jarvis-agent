@@ -7,8 +7,12 @@ function poller(refresh: () => Promise<void>, unavailable: string | null = null)
   let now = Date.parse('2027-01-02T10:00:00.000Z');
   let reads = 0;
   let changes = 0;
+  let probes = 0;
   const source = {
-    unavailable: async () => unavailable,
+    unavailable: async () => {
+      probes += 1;
+      return unavailable;
+    },
     refresh: () => {
       reads += 1;
       return refresh();
@@ -24,6 +28,7 @@ function poller(refresh: () => Promise<void>, unavailable: string | null = null)
     later: (minutes: number) => void (now += minutes * 60_000),
     reads: () => reads,
     changes: () => changes,
+    probes: () => probes,
   };
 }
 
@@ -64,6 +69,8 @@ describe('LimitsPoller', () => {
       reason: 'Codex is not logged in',
     });
     expect(p.reads()).toBe(0);
+    await p.subject.settled();
+    expect(p.probes()).toBe(1);
   });
 });
 
