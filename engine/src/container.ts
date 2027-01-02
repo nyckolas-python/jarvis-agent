@@ -567,11 +567,13 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     codex: {
       unavailable: sandboxed,
       hasLogin: () => hasLogin(defaultAuthFile()),
+      version: (signal) => new CodexAccount(sandbox, defaultAuthFile()).version(signal),
       account: (signal) => new CodexAccount(sandbox, defaultAuthFile()).account(signal),
     },
     agy: {
       unavailable: sandboxed,
       hasLogin: () => hasAgyLogin(agyLogin),
+      version: (signal) => agyAccount.version(signal),
       usage: async (signal) => {
         const reply = await agyAccount.usage(signal);
         return reply.status === 'ok'

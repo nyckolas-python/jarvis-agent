@@ -8,6 +8,7 @@ import {
   type SubscriptionWindow,
 } from '../../domain/index.js';
 import { scrub } from '../sandbox/scrub.js';
+import { sandboxedVersion, type VersionReply } from '../sandbox/version.js';
 import {
   AGY_COMMAND,
   AGY_ENV,
@@ -115,6 +116,10 @@ export class AgyAccount {
     private readonly sandbox: ProcessSandbox,
     private readonly login: AgyLogin,
   ) {}
+
+  version(signal?: AbortSignal): Promise<VersionReply> {
+    return sandboxedVersion(this.sandbox, AGY_COMMAND, AGY_ENV, signal);
+  }
 
   usage(signal?: AbortSignal): Promise<UsageReply> {
     return this.call(loginMounts(this.login), signal);

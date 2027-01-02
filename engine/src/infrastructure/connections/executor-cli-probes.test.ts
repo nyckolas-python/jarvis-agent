@@ -1,19 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import type { Exec } from './exec.js';
+import { describe, expect, it, vi } from 'vitest';
+import type { VersionReply } from '../sandbox/version.js';
 import { agyCliProbe, codexCliProbe } from './executor-cli-probes.js';
 
-const installed: Exec = async () => ({ exitCode: 0, stdout: '1.2.3\n', stderr: '' });
-const absent: Exec = async () => {
-  throw Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' });
-};
+const installed = async (): Promise<VersionReply> => ({ status: 'ok', version: '1.2.3' });
 const codex = (account: unknown, over: { loggedIn?: boolean; unavailable?: string } = {}) =>
-  codexCliProbe(installed, {
+  codexCliProbe({
+    version: installed,
     unavailable: async () => over.unavailable ?? null,
     hasLogin: async () => over.loggedIn ?? true,
     account: async () => ({ status: 'ok', result: { account } }),
   });
 const agy = (reply: 'ok' | 'expired' | 'silent', loggedIn = true) =>
-  agyCliProbe(installed, {
+  agyCliProbe({
+    version: installed,
     unavailable: async () => null,
     hasLogin: async () => loggedIn,
     usage: async () =>
@@ -39,7 +38,8 @@ describe('codexCliProbe', () => {
   });
 
   it('is not configured when missing or logged out', async () => {
-    const missing = codexCliProbe(absent, {
+    const missing = codexCliProbe({
+      version: async () => ({ status: 'missing' }),
       unavailable: async () => null,
       hasLogin: async () => true,
       account: async () => ({ status: 'error' }),
@@ -52,6 +52,17 @@ describe('codexCliProbe', () => {
   it('warns when the login cannot be checked', async () => {
     const found = await codex(null, { unavailable: 'Sandbox is unavailable' })();
     expect(found).toMatchObject({ status: 'warning' });
+  });
+
+  it('runs nothing of the CLI when there is no sandbox', async () => {
+    const version = vi.fn(installed);
+    await codexCliProbe({
+      version,
+      unavailable: async () => 'Sandbox is unavailable',
+      hasLogin: async () => true,
+      account: async () => ({ status: 'error' }),
+    })();
+    expect(version).not.toHaveBeenCalled();
   });
 });
 

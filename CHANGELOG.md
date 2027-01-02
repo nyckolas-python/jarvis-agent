@@ -19,7 +19,7 @@ unless they change how people work.
   window nothing current is known about reads "unknown" with the last observation, never 0%. `codex` and
   `agy` limits are read again, without tokens, when the UI asks and they are older than 5 minutes.
 - **Added:** /connections has Codex CLI and Antigravity CLI cards (version, login, and what the CLI
-  reports about it).
+  reports about it). Their `--version` runs in the sandbox (ADR-0039), with no login file and no host.
 - **Changed:** an `agy usage` report of a used up quota no longer stops a run or a review; only a refused
   request does.
 - **Fixed:** `agy` no longer loses an owner message sent during or at the end of a run, and labels what it

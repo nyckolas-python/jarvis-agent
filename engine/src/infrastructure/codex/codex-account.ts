@@ -9,6 +9,7 @@ import {
   LOGIN_EXPIRED,
   scrub,
 } from './codex-sandbox.js';
+import { sandboxedVersion, type VersionReply } from '../sandbox/version.js';
 
 const APP_SERVER_TIMEOUT_MS = 60_000;
 /** Windows up to a day are stored as the short one, up to 8 days as the weekly one, then 30 days. */
@@ -79,6 +80,10 @@ export class CodexAccount {
 
   async limits(signal?: AbortSignal): Promise<Reply> {
     return this.call('account/rateLimits/read', undefined, false, signal);
+  }
+
+  version(signal?: AbortSignal): Promise<VersionReply> {
+    return sandboxedVersion(this.sandbox, CODEX_COMMAND, CODEX_ENV, signal);
   }
 
   /** Who is logged in. Reads the login file only; the token is not refreshed. */

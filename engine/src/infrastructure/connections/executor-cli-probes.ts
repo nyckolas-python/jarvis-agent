@@ -1,8 +1,7 @@
 import type { ConnectionOutcome } from '../../application/ports/connection-checks.js';
-import type { Exec } from './exec.js';
+import type { VersionReply } from '../sandbox/version.js';
 import { detail, type Probe } from './probe.js';
 
-const VERSION_TIMEOUT_MS = 3000;
 /** One budget for a whole probe, below the deadline of a check: a slow answer is a warning. */
 const BUDGET_MS = 8000;
 
@@ -10,6 +9,8 @@ export interface CodexLogin {
   /** Why the login cannot be read at all, such as a missing sandbox; null when it can. */
   unavailable(): Promise<string | null>;
   hasLogin(): Promise<boolean>;
+  /** `codex --version`, run in the sandbox. */
+  version(signal: AbortSignal): Promise<VersionReply>;
   /** `account/read` of the app-server without a token refresh. */
   account(
     signal: AbortSignal,
@@ -19,6 +20,8 @@ export interface CodexLogin {
 export interface AgyLoginCheck {
   unavailable(): Promise<string | null>;
   hasLogin(): Promise<boolean>;
+  /** `agy --version`, run in the sandbox. */
+  version(signal: AbortSignal): Promise<VersionReply>;
   /** `agy usage` over a read-only token: agy has no command that reports the login. */
   usage(
     signal: AbortSignal,
@@ -36,19 +39,19 @@ const outcome = (
   details: Details,
 ): ConnectionOutcome => ({ status, summary, details });
 
-type Version = { readonly version: string } | { readonly failed: ConnectionOutcome };
-
-async function versionOf(exec: Exec, command: string, install: string): Promise<Version> {
-  const found = await exec(command, ['--version'], { timeoutMs: VERSION_TIMEOUT_MS }).catch(
-    (error: unknown) => (record(error)['code'] === 'ENOENT' ? 'missing' : null),
-  );
-  if (found === 'missing') {
+/** The version line of the card, or the outcome that ends the probe. */
+function versionDetails(
+  reply: VersionReply,
+  command: string,
+  install: string,
+): { readonly details: Details } | { readonly failed: ConnectionOutcome } {
+  if (reply.status === 'missing') {
     return { failed: outcome('not_configured', `Cannot run "${command}". ${install}`, []) };
   }
-  if (found === null || found.exitCode !== 0) {
+  if (reply.status === 'failed') {
     return { failed: outcome('warning', `"${command} --version" did not answer`, []) };
   }
-  return { version: found.stdout.trim().split('\n').at(-1) ?? 'unknown' };
+  return { details: [detail('Version', reply.version)] };
 }
 
 const within = (probe: (signal: AbortSignal) => Promise<ConnectionOutcome>): Probe => {
@@ -64,26 +67,31 @@ const within = (probe: (signal: AbortSignal) => Promise<ConnectionOutcome>): Pro
 };
 
 /** Codex CLI: installed, logged in, and how. Spends no tokens and never refreshes the login. */
-export function codexCliProbe(exec: Exec, login: CodexLogin): Probe {
+export function codexCliProbe(login: CodexLogin): Probe {
   return within(async (signal) => {
-    const found = await versionOf(
-      exec,
+    const loggedOut = (details: Details) =>
+      outcome('not_configured', 'Not logged in. Run `codex login`.', details);
+    const reason = await login.unavailable();
+    // Without a sandbox nothing of the CLI runs, not even for its version.
+    if (reason !== null) {
+      if (!(await login.hasLogin())) return loggedOut([]);
+      return outcome('warning', `Login not checked: ${reason}`, []);
+    }
+    const found = versionDetails(
+      await login.version(signal),
       'codex',
       'Install it with `npm i -g @openai/codex`, then run `codex login`.',
     );
     if ('failed' in found) return found.failed;
-    const details = [detail('Version', found.version)];
-    const loggedOut = outcome('not_configured', 'Not logged in. Run `codex login`.', details);
-    if (!(await login.hasLogin())) return loggedOut;
-    const reason = await login.unavailable();
-    if (reason !== null) return outcome('warning', `Login not checked: ${reason}`, details);
+    const { details } = found;
+    if (!(await login.hasLogin())) return loggedOut(details);
     const reply = await login.account(signal);
     if (reply.status !== 'ok') {
       return outcome('warning', 'Login not checked: codex gave no usable answer', details);
     }
     const account = record(record(reply.result)['account']);
     const type = account['type'];
-    if (typeof type !== 'string') return loggedOut;
+    if (typeof type !== 'string') return loggedOut(details);
     if (type !== 'chatgpt') {
       return outcome(
         'failed',
@@ -105,20 +113,23 @@ export function codexCliProbe(exec: Exec, login: CodexLogin): Probe {
 }
 
 /** Antigravity CLI: it reports no login method, plan or expiry, only whether the login works. */
-export function agyCliProbe(exec: Exec, login: AgyLoginCheck): Probe {
+export function agyCliProbe(login: AgyLoginCheck): Probe {
   return within(async (signal) => {
-    const found = await versionOf(
-      exec,
+    const loggedOut = (details: Details) =>
+      outcome('not_configured', 'Not logged in. Run `agy login`.', details);
+    const reason = await login.unavailable();
+    if (reason !== null) {
+      if (!(await login.hasLogin())) return loggedOut([]);
+      return outcome('warning', `Login not checked: ${reason}`, []);
+    }
+    const found = versionDetails(
+      await login.version(signal),
       'agy',
       'Install the Antigravity CLI on the engine machine, then run `agy login`.',
     );
     if ('failed' in found) return found.failed;
-    const details = [detail('Version', found.version)];
-    if (!(await login.hasLogin())) {
-      return outcome('not_configured', 'Not logged in. Run `agy login`.', details);
-    }
-    const reason = await login.unavailable();
-    if (reason !== null) return outcome('warning', `Login not checked: ${reason}`, details);
+    const { details } = found;
+    if (!(await login.hasLogin())) return loggedOut(details);
     const reply = await login.usage(signal);
     if (reply.status === 'ok') return outcome('ok', 'Logged in', details);
     return outcome(

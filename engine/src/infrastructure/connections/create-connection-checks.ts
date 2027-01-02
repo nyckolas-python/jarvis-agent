@@ -60,10 +60,10 @@ export function createConnectionChecks(options: ConnectionChecksOptions): Connec
         clock: options.clock,
       }),
       codex: options.codex
-        ? codexCliProbe(exec, options.codex)
+        ? codexCliProbe(options.codex)
         : fixedProbe('not_configured', 'Codex is not set up.'),
       agy: options.agy
-        ? agyCliProbe(exec, options.agy)
+        ? agyCliProbe(options.agy)
         : fixedProbe('not_configured', 'Antigravity is not set up.'),
       github: githubProbe(options.github),
       notion: connectorProbe(() => {
