@@ -18,6 +18,7 @@ import {
 import { createRedactor } from '../config/redact.js';
 import { guardedByLinks } from './linked-instructions.js';
 import { runGit } from './run-git.js';
+import { gitlinksOf, LIST_INDEX, populated } from './submodules.js';
 
 type RunGit = typeof runGit;
 
@@ -91,22 +92,30 @@ export class GitBranchPublisher implements BranchPublisher {
 
   async diff(taskId: string, baseBranch?: string): Promise<string> {
     const base = await this.baseRef(taskId, baseBranch);
+    // Two commits are compared, so git enters no submodule; a moved pointer must show (`.gitmodules`
+    // could otherwise hide it).
     return this.read(taskId, [
       'diff',
       '--no-ext-diff',
-      '--ignore-submodules=all',
+      '--ignore-submodules=none',
+      '--submodule=short',
       '--no-textconv',
       `${base}...HEAD`,
       '--',
     ]);
   }
 
-  async status(taskId: string, baseBranch?: string): Promise<BranchStatus> {
+  async status(
+    taskId: string,
+    baseBranch?: string,
+    options: { readonly sandboxed?: boolean } = {},
+  ): Promise<BranchStatus> {
     const base = await this.baseRef(taskId, baseBranch);
     const [porcelain, ahead, changed] = await Promise.all([
       this.read(taskId, [
         'status',
-        '--ignore-submodules=all',
+        // A sandboxed executor can write a submodule's config, which git would obey in there.
+        ...(options.sandboxed === true ? ['--ignore-submodules=all'] : []),
         '--porcelain=v1',
         '-z',
         '--no-renames',
@@ -119,17 +128,25 @@ export class GitBranchPublisher implements BranchPublisher {
         '-z',
         '--no-renames',
         '--no-ext-diff',
-        '--ignore-submodules=all',
+        '--ignore-submodules=none',
         '--no-textconv',
         `${base}...HEAD`,
         '--',
       ]),
     ]);
+    const unseen =
+      options.sandboxed === true
+        ? await populated(
+            join(this.options.worktreesDir, taskId),
+            gitlinksOf(await this.read(taskId, [...LIST_INDEX])),
+          )
+        : [];
     return {
       dirtyFiles: porcelain
         .split('\0')
         .filter((entry) => entry.length > 3)
-        .map((entry) => entry.slice(3)),
+        .map((entry) => entry.slice(3))
+        .concat(unseen),
       commitsAhead: Number.parseInt(ahead.trim(), 10) || 0,
       changedFiles: changed.split('\0').filter((path) => path !== ''),
     };

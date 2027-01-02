@@ -81,6 +81,8 @@ export interface WorktreeManager {
   inspect(
     taskId: string,
     targetRepo: { owner: string; name: string } | null,
+    /** As in `BranchPublisher.status`. */
+    options?: { readonly sandboxed?: boolean },
   ): Promise<WorktreeInspection | null>;
   /** Removes a task's worktree directory and its git entry. Keeps the local branch; touches no remote. */
   remove(taskId: string): Promise<void>;

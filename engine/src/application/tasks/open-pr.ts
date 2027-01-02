@@ -530,7 +530,9 @@ export class OpenPr {
     }
 
     const worktree = await worktreeFor(deps.worktrees, task);
-    const status = await deps.branchPublisher.status(task.id, baseOf(deps.config.current(), task));
+    const status = await deps.branchPublisher.status(task.id, baseOf(deps.config.current(), task), {
+      sandboxed: task.provider !== DEFAULT_PROVIDER,
+    });
     if (status.dirtyFiles.length > 0) {
       return {
         ok: false,
@@ -611,7 +613,12 @@ export class OpenPr {
     }
 
     // The tree must still be what was checked. The pushed sha is the one that ran either way.
-    const after = await this.settled(task.id, headSha, baseOf(this.deps.config.current(), task));
+    const after = await this.settled(
+      task.id,
+      headSha,
+      baseOf(this.deps.config.current(), task),
+      task.provider !== DEFAULT_PROVIDER,
+    );
     if (after.refusal !== null) return after.refusal;
 
     let used = current.filter((e) => e.type === 'check_skipped').length;
@@ -1048,11 +1055,12 @@ export class OpenPr {
     taskId: string,
     headSha: string,
     base: string,
+    sandboxed: boolean,
   ): Promise<{ refusal: OpenPrResult | null; status: BranchStatus }> {
     const { branchPublisher } = this.deps;
     const [now, status] = await Promise.all([
       branchPublisher.headSha(taskId),
-      branchPublisher.status(taskId, base),
+      branchPublisher.status(taskId, base, { sandboxed }),
     ]);
     if (now !== headSha) {
       return {

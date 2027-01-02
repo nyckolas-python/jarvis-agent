@@ -18,6 +18,7 @@ import {
   type ReviewVerdict,
   type RoleAnswer,
   type Task,
+  DEFAULT_PROVIDER,
 } from '../../domain/index.js';
 import { ForbiddenError } from '../errors.js';
 import type { ArtifactStore } from '../ports/artifact-store.js';
@@ -150,7 +151,9 @@ export class RunReview {
 
     await worktreeFor(deps.worktrees, task);
     const base = baseOf(config, task);
-    const status = await deps.branchPublisher.status(task.id, base);
+    const status = await deps.branchPublisher.status(task.id, base, {
+      sandboxed: task.provider !== DEFAULT_PROVIDER,
+    });
     if (status.dirtyFiles.length > 0) {
       return refuse('dirty_tree', 'Commit the changes first: reviewers judge a commit.');
     }

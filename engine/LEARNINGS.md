@@ -273,3 +273,7 @@ by hand), then with the old ones removed. See `drizzle/0014` and `0015`.
   exceptions (`sandbox/bwrap-sandbox.ts`).
 - `codex app-server` can send `turn/completed` in the same chunk as the `turn/start` reply
   (`codex/codex-runner.ts`, `startTurn`).
+- Host git in a worktree a sandboxed executor wrote must never enter a submodule: `git add`, `git status`
+  and `git fetch` (on-demand recursion) all run programs named in the submodule's own config. Exclude
+  gitlinks from `add`, pass `--ignore-submodules=all` to `status` and `--no-recurse-submodules` to `fetch`,
+  and read the folders directly (`git/submodules.ts`). For claude tasks `status` stays as git does it.

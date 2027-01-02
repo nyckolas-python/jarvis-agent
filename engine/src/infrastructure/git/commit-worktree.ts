@@ -2,6 +2,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isPublishableBranch } from '../../domain/index.js';
 import { runGit } from './run-git.js';
+import { gitlinksOf, LIST_INDEX } from './submodules.js';
 
 export interface CommitRequest {
   readonly cwd: string;
@@ -10,6 +11,8 @@ export interface CommitRequest {
   readonly message: string;
   /** Where `PATH` and `HOME` (the commit identity) come from. */
   readonly env: Readonly<Record<string, string | undefined>>;
+  /** Tests only: stands in for the scan, as when a repository appears after it. */
+  readonly findNested?: (dir: string) => Promise<string | null>;
 }
 
 export type CommitResult =
@@ -48,13 +51,16 @@ export async function commitWorktree(request: CommitRequest): Promise<CommitResu
   };
   const git = (...args: string[]) => runGit([...SAFE, ...args], { cwd, env });
   try {
-    const nested = await nestedRepository(cwd);
+    const nested = await (request.findNested ?? nestedRepository)(cwd);
     if (nested !== null) return { ok: false, reason: `a nested git repository at ${nested}` };
     const branch = (await git('symbolic-ref', '--short', 'HEAD')).trim();
     if (!isPublishableBranch(branch, taskId, baseBranch)) {
       return { ok: false, reason: `"${branch}" is not the task branch` };
     }
-    await git('add', '-A');
+    // `git add` runs `git status` inside a submodule of the index, under the config found there, which
+    // the sandbox can write. Naming them out keeps git from ever entering one.
+    const links = gitlinksOf(await git(...LIST_INDEX));
+    await git('add', '-A', '--', '.', ...links.map((path) => `:(exclude,literal)${path}`));
     // The engine's own folder is never part of the work.
     await git('reset', '-q', '--', '.jarvis');
     // A repository made after the scan above would be staged as a link, and git reads its config.
