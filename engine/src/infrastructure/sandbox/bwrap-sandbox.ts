@@ -44,7 +44,11 @@ async function withRealPaths(paths: readonly ProtectedPath[]): Promise<Protected
 /** What the engine must never hand to a foreign process. */
 export function protectedPaths(home: string, jarvisHome: string): ProtectedPath[] {
   return [
-    { path: jarvisHome, except: [join(jarvisHome, 'tasks')] },
+    {
+      path: jarvisHome,
+      // The work itself: task artifacts, worktrees, their clones and codex's session files.
+      except: ['tasks', 'worktrees', 'repos', 'codex-sessions'].map((dir) => join(jarvisHome, dir)),
+    },
     { path: join(home, '.ssh') },
     { path: join(home, '.config', 'gh') },
     { path: join(home, '.config', 'git') },
