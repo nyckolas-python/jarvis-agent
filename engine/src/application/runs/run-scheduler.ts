@@ -1,5 +1,11 @@
 import { ProviderNameSchema, type ProviderName } from '@jarvis/shared';
-import { canStartRun, canTransition, elapsedMs, type Task } from '../../domain/index.js';
+import {
+  canStartRun,
+  canTransition,
+  elapsedMs,
+  type Task,
+  quotaGroup,
+} from '../../domain/index.js';
 import { NonRetryableStartError } from '../errors.js';
 import { ownerInputText } from './owner-input.js';
 import type { BodyOf } from '../conversation/message-bodies.js';
@@ -407,8 +413,9 @@ export class RunScheduler implements RunCoordinator {
       return;
     }
     const now = this.deps.clock.now();
-    const limits = await this.deps.uow.run((tx) => tx.providerLimits.get(task.provider));
-    const resets = [limits?.fiveHour, limits?.sevenDay]
+    const group = quotaGroup(task.provider, this.deps.config.current().agy.model);
+    const limits = await this.deps.uow.run((tx) => tx.providerLimits.get(task.provider, group));
+    const resets = [limits?.fiveHour, limits?.sevenDay, limits?.thirtyDay]
       .filter(
         (w) => w != null && w.resetsAt > now && (w.utilization >= 1 || w.status === 'rejected'),
       )

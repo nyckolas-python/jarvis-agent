@@ -20,7 +20,13 @@ import {
 import { commitWorktree } from '../git/commit-worktree.js';
 import { scrub, scrubDeep } from '../sandbox/scrub.js';
 import { AcpClient, record, type Message } from './acp-client.js';
-import { AgyAccount, isLoginError, readLimits, type AgyLimits } from './agy-account.js';
+import {
+  AgyAccount,
+  isLoginError,
+  readAllLimits,
+  readLimits,
+  type AgyLimits,
+} from './agy-account.js';
 import {
   executorRequest,
   SOCKET_NAME,
@@ -351,9 +357,10 @@ class Execution implements RunHandle {
   }
 
   private limitsOf(result: unknown): AgyLimits | null {
-    const found = readLimits(result, this.spec.model, this.options.now());
-    if (found !== null) this.enqueue(() => this.listener.subscriptionLimits(found.limits));
-    return found;
+    for (const limits of readAllLimits(result, this.options.now())) {
+      this.enqueue(() => this.listener.subscriptionLimits(limits));
+    }
+    return readLimits(result, this.spec.model, this.options.now());
   }
 
   private async readUsage(): Promise<AgyLimits | null> {

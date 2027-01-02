@@ -83,7 +83,7 @@ export class RunSink implements RunListener {
         const provider = session?.provider ?? DEFAULT_PROVIDER;
         const stored =
           limits.fiveHour === null || limits.sevenDay === null
-            ? await tx.providerLimits.get(provider)
+            ? await tx.providerLimits.get(provider, limits.group)
             : null;
         await tx.providerLimits.save(provider, mergeSubscriptionLimits(stored, limits));
       }),

@@ -11,8 +11,9 @@ import {
 } from './codex-sandbox.js';
 
 const APP_SERVER_TIMEOUT_MS = 60_000;
-/** Windows up to a day are stored as the short one, longer windows as the long one. */
+/** Windows up to a day are stored as the short one, up to 8 days as the weekly one, then 30 days. */
 const SHORT_WINDOW_MINS = 24 * 60;
+const WEEK_WINDOW_MINS = 8 * 24 * 60;
 
 export interface CodexLimits {
   readonly limits: SubscriptionLimits;
@@ -32,6 +33,7 @@ export function readLimits(result: unknown, observedAt: string): CodexLimits | n
   const rate = record(record(result)['rateLimits']);
   let fiveHour: SubscriptionWindow | null = null;
   let sevenDay: SubscriptionWindow | null = null;
+  let thirtyDay: SubscriptionWindow | null = null;
   const resets: string[] = [];
   let exhausted = typeof rate['rateLimitReachedType'] === 'string';
   for (const raw of [rate['primary'], rate['secondary']]) {
@@ -49,17 +51,18 @@ export function readLimits(result: unknown, observedAt: string): CodexLimits | n
     // A window without a reset time cannot be stored.
     if (resetsAt !== '') {
       if (mins <= SHORT_WINDOW_MINS) fiveHour = window;
-      else sevenDay = window;
+      else if (mins <= WEEK_WINDOW_MINS) sevenDay = window;
+      else thirtyDay = window;
     }
     if (used >= 100) {
       exhausted = true;
       if (resetsAt !== '') resets.push(resetsAt);
     }
   }
-  if (fiveHour === null && sevenDay === null && !exhausted) return null;
+  if (fiveHour === null && sevenDay === null && thirtyDay === null && !exhausted) return null;
   const resetsAt = resets.sort().at(-1);
   return {
-    limits: { fiveHour, sevenDay, observedAt },
+    limits: { fiveHour, sevenDay, ...(thirtyDay === null ? {} : { thirtyDay }), observedAt },
     exhausted,
     ...(resetsAt === undefined ? {} : { resetsAt }),
   };

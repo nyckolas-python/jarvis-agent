@@ -469,10 +469,11 @@ class InMemoryProviderLimitsRepository implements ProviderLimitsRepository {
   constructor(private readonly db: InMemoryDatabase) {}
 
   save = async (provider: ProviderName, next: SubscriptionLimits) => {
-    this.db.tables.providerLimits.set(provider, next);
+    this.db.tables.providerLimits.set(`${provider}:${next.group ?? 'subscription'}`, next);
   };
 
-  get = async (provider: ProviderName) => this.db.tables.providerLimits.get(provider) ?? null;
+  get = async (provider: ProviderName, group = 'subscription') =>
+    this.db.tables.providerLimits.get(`${provider}:${group}`) ?? null;
 }
 
 class InMemoryReviewRepository implements ReviewRepository {

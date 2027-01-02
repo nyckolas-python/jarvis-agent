@@ -12,7 +12,7 @@ import type { ProcessSandbox } from '../../application/ports/process-sandbox.js'
 import type { SubscriptionLimits } from '../../domain/index.js';
 import { scrub, scrubDeep } from '../sandbox/scrub.js';
 import { copyWorkspace } from '../sandbox/workspace-copy.js';
-import { AgyAccount, isLoginError, lastObject, readLimits } from './agy-account.js';
+import { AgyAccount, isLoginError, lastObject, readAllLimits, readLimits } from './agy-account.js';
 import {
   AGY_COMMAND,
   AGY_ENV,
@@ -116,8 +116,6 @@ export function readAnswer(stdout: string, stderr: string): ModelResult {
 export interface AgyModelProviderOptions {
   readonly sandbox: ProcessSandbox;
   readonly saveLimits: (limits: SubscriptionLimits) => Promise<void>;
-  /** Whether the quota group of a model is the one stored; the other group's numbers are not saved. */
-  readonly countsFor?: (model: string | undefined) => boolean;
   readonly redact: (text: string) => string;
   readonly now: () => string;
   readonly login?: AgyLogin;
@@ -147,12 +145,12 @@ export class AgyModelProvider implements ModelProvider {
       if (isLoginError(reply)) return loggedOut;
     }
     if (reply.status !== 'ok') return null;
+    // Keeping the numbers is a convenience: it must not fail a review.
+    for (const limits of readAllLimits(reply.result, this.options.now())) {
+      await this.options.saveLimits(limits).catch(() => {});
+    }
     const found = readLimits(reply.result, model, this.options.now());
     if (found === null) return null;
-    // Keeping the numbers is a convenience: it must not fail a review.
-    if (this.options.countsFor?.(model) !== false) {
-      await this.options.saveLimits(found.limits).catch(() => {});
-    }
     if (!found.exhausted) return null;
     return {
       status: 'quota',

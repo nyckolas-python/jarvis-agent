@@ -1,6 +1,12 @@
-import { DEFAULT_PROVIDER } from '../../domain/index.js';
 import type { OverviewDto, RunEvent } from '@jarvis/shared';
-import { isActive, isStalled, toMs, type Run, type Task } from '../../domain/index.js';
+import {
+  isActive,
+  isStalled,
+  toMs,
+  type Run,
+  type SubscriptionLimits,
+  type Task,
+} from '../../domain/index.js';
 import type { Clock } from '../ports/clock.js';
 import type { ConfigProvider } from '../ports/config-provider.js';
 import type { QueuedWorkerRun, RunCoordinator } from '../ports/run-coordinator.js';
@@ -9,6 +15,7 @@ import type { UnitOfWork } from '../ports/unit-of-work.js';
 import { usageWindowStart } from '../runs/usage-window.js';
 import { describeJournalEvent } from './journal-text.js';
 import { ciStatusOf } from './pull-request.js';
+import { limitsDto, QUOTAS, type LimitsPoller } from './provider-limits.js';
 import { describeActivity } from './run-activity.js';
 import { usageOf } from './usage.js';
 import { currentTaskOf, threadNeedsOwner } from './waiting.js';
@@ -36,6 +43,8 @@ export class GetOverview {
       readonly clock: Clock;
       /** Left out in tests: the plan is then unknown. */
       readonly plan?: SubscriptionPlanSource;
+      /** Left out in tests: stored limits are shown as they are. */
+      readonly poller?: Pick<LimitsPoller, 'check'>;
     },
   ) {}
 
@@ -59,12 +68,15 @@ export class GetOverview {
         withCards: new Set(await tx.messages.threadsWithOpenCards()),
         watches: await tx.watches.listActive(),
         recent: await tx.journal.recent(RECENT_EVENTS),
-        subscription: await tx.providerLimits.get(DEFAULT_PROVIDER),
+        limits: await Promise.all(
+          QUOTAS.map(({ provider, group }) => tx.providerLimits.get(provider, group)),
+        ),
         archived: new Set(
           (await tx.threads.list()).filter((t) => t.archivedAt !== null).map((t) => t.id),
         ),
       };
     });
+    const providerLimits = await this.limitsOf(data.limits);
     const tasks = new Map(data.tasks.map((task) => [task.id, task]));
     const activity = (run: Run): string => describeActivity(data.lastEvents.get(run.id) ?? null);
 
@@ -112,7 +124,7 @@ export class GetOverview {
 
     return {
       usage: usageOf(data.spent, limits, now),
-      subscription: data.subscription,
+      limits: providerLimits,
       plan: (await this.deps.plan?.current()) ?? null,
       dispatcher: this.dispatcher(data, activity),
       workers: [...workers, ...free],
@@ -150,6 +162,36 @@ export class GetOverview {
         return { id: String(entry.seq), at: entry.at, taskId: entry.taskId, type: group, text };
       }),
     };
+  }
+
+  private async limitsOf(
+    stored: readonly (SubscriptionLimits | null)[],
+  ): Promise<NonNullable<OverviewDto['limits']>> {
+    // One check per provider: agy's two groups come from the same read.
+    const newest = (provider: string): string | null =>
+      QUOTAS.flatMap((quota, i) =>
+        quota.provider === provider ? (stored[i]?.observedAt ?? []) : [],
+      )
+        .sort()
+        .at(-1) ?? null;
+    const polls = new Map(
+      await Promise.all(
+        (['codex', 'agy'] as const).map(
+          async (provider) =>
+            [provider, await this.deps.poller?.check(provider, newest(provider))] as const,
+        ),
+      ),
+    );
+    return QUOTAS.map((quota, i) =>
+      limitsDto(
+        quota,
+        stored[i] ?? null,
+        (quota.provider === 'claude' ? undefined : polls.get(quota.provider)) ?? {
+          state: 'ok',
+          reason: null,
+        },
+      ),
+    );
   }
 
   private dispatcher(

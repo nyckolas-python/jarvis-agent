@@ -13,22 +13,26 @@ export const UsageDtoSchema = z.object({
 });
 export type UsageDto = z.infer<typeof UsageDtoSchema>;
 
-/** One window of the Claude subscription (the `claude` CLI's `rate_limit_event`). */
-export const SubscriptionWindowSchema = z.object({
+/** One window of one quota; both numbers are null when it was never observed. */
+export const LimitWindowSchema = z.object({
+  window: z.enum(['five_hour', 'seven_day', 'thirty_day']),
   /** 0..1 of the window's allowance used. */
-  utilization: z.number().min(0),
-  resetsAt: IsoDateSchema,
-  status: z.string(),
+  utilization: z.number().min(0).nullable(),
+  resetsAt: IsoDateSchema.nullable(),
 });
-export type SubscriptionWindowDto = z.infer<typeof SubscriptionWindowSchema>;
+export type LimitWindowDto = z.infer<typeof LimitWindowSchema>;
 
-/** The latest limits the CLI reported for the owner's subscription. */
-export const SubscriptionDtoSchema = z.object({
-  fiveHour: SubscriptionWindowSchema.nullable(),
-  sevenDay: SubscriptionWindowSchema.nullable(),
-  observedAt: IsoDateSchema,
+/** The limits of one quota group of one provider. */
+export const ProviderLimitsDtoSchema = z.object({
+  provider: z.enum(['claude', 'codex', 'agy']),
+  group: z.enum(['subscription', 'gemini', 'claude_gpt']),
+  /** `unavailable`: the provider cannot be used; `failed`: the last read of its limits did not work. */
+  state: z.enum(['ok', 'unavailable', 'failed']),
+  reason: z.string().nullable(),
+  observedAt: IsoDateSchema.nullable(),
+  windows: z.array(LimitWindowSchema),
 });
-export type SubscriptionDto = z.infer<typeof SubscriptionDtoSchema>;
+export type ProviderLimitsDto = z.infer<typeof ProviderLimitsDtoSchema>;
 
 /** The owner's Claude plan, as the CLI's account profile names it. */
 export const SubscriptionPlanSchema = z.enum(['pro', 'max', 'ultra']);
@@ -52,8 +56,8 @@ const WorkerSlotSchema = z.discriminatedUnion('state', [
 /** `GET /api/overview` */
 export const OverviewDtoSchema = z.object({
   usage: UsageDtoSchema,
-  /** Null until a run has reported the subscription's limits. */
-  subscription: SubscriptionDtoSchema.nullable().optional(),
+  /** Every quota of every provider, whether or not anything has reported it yet. */
+  limits: z.array(ProviderLimitsDtoSchema).optional(),
   /** Null when the plan cannot be read; then the meter shows what the CLI reported. */
   plan: SubscriptionPlanSchema.nullable().optional(),
   dispatcher: z.object({

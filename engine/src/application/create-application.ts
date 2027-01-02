@@ -35,6 +35,7 @@ import { GetConfig } from './queries/get-config.js';
 import { GetConnections } from './queries/get-connections.js';
 import { GetHealth } from './queries/get-health.js';
 import { GetOverview } from './queries/get-overview.js';
+import type { LimitsPoller } from './queries/provider-limits.js';
 import { GetModels } from './queries/get-models.js';
 import { GetUsage } from './queries/get-usage.js';
 import { GetPeriodStats } from './queries/get-period-stats.js';
@@ -169,6 +170,8 @@ export interface ApplicationPorts extends Omit<Notifiers, 'runs'> {
   readonly version: string;
   /** The owner's Claude plan for the usage meter; left out in tests. */
   readonly subscriptionPlan?: SubscriptionPlanSource;
+  /** Reads codex and agy limits when the overview is looked at. */
+  readonly limitsPoller?: Pick<LimitsPoller, 'check'>;
   /**
    * What the task and conversation use cases ask for runs. The `RunScheduler` by default; tests
    * that only check what was asked pass a recording one so no process is involved.
@@ -499,6 +502,7 @@ export function createApplication(ports: ApplicationPorts): Application {
       config,
       clock,
       ...(ports.subscriptionPlan === undefined ? {} : { plan: ports.subscriptionPlan }),
+      ...(ports.limitsPoller === undefined ? {} : { poller: ports.limitsPoller }),
     }),
     getConfig: new GetConfig({
       uow,

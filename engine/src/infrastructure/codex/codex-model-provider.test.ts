@@ -194,7 +194,7 @@ describe('codex reviewer', () => {
       status: 'quota',
       resetsAt: '2027-01-15T08:00:00.000Z',
     });
-    expect(saved.map((l) => l.sevenDay?.utilization)).toEqual([0.01, 1]);
+    expect(saved.map((l) => l.thirtyDay?.utilization)).toEqual([0.01, 1]);
     expect(sandbox.requests.every((r) => r.args[0] === 'app-server')).toBe(true);
   });
 });
