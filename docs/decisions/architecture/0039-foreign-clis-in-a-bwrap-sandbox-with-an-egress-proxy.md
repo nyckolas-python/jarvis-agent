@@ -81,3 +81,24 @@ isolate the process itself, without root and without a server change.
 ## Confirmation
 
 `engine/src/infrastructure/sandbox/*.test.ts` and `sandbox:check`.
+
+## Amendment 2027-01-02: `codex` as a task executor
+
+- One `codex app-server` per run inside the sandbox, `approvalPolicy: untrusted`, codex's own sandbox off.
+- Mounts: the worktree (read-only for research), the task's artifacts, read-only git directories, the
+  session folder. Every `.codex/` of the tree is masked. Hosts: the model and login services and
+  `registry.npmjs.org`. No GitHub or Bitbucket token and no Jarvis token enter the sandbox.
+- Commits are made by the engine on a `commit` tool call, with hooks disabled.
+- Deny rules are applied by the engine to approval requests; everything else that codex asks becomes a
+  permission card, an unknown request is declined.
+- Check commands of a codex task run in the sandbox, so checks that need Docker do not work for it.
+- Codex tasks get no UI check.
+
+Weaker than `claude`, accepted by the owner with the spec:
+
+- Read commands (`cat`, `ls`, `git log`, `sed -n` and the like) run without a card: the model can read
+  everything mounted, including its `auth.json`, which is mounted writable so the login can be renewed.
+- There is no separate network approval; the host allowlist is the only limit, and allowed hosts are a
+  way to send code out.
+- No spending cap and no turn cap; the run timeout and the daily limits remain.
+- `app-server` and `dynamicTools` are experimental.

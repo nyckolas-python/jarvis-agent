@@ -13,6 +13,15 @@ its bullet in that commit. Nothing is written after a deploy: the commit the ser
 or the operator and ends with the PR number or the short sha. Docs-only and test-only commits are left out
 unless they change how people work.
 
+## 2027-01-02
+
+- **Added:** `codex` can execute a task: pick it in the composer. It runs only inside the sandbox, has no UI
+  check and no spending cap, runs its check commands in the sandbox (no Docker), and needs the `review`
+  section in the config. An exhausted limit ends the run with the reset time. Not yet tried with a real
+  model.
+- **Fixed:** posting a message or archiving a thread can no longer undo an executor choice made at the same
+  moment.
+
 ## 2027-01-01
 
 - **Fixed:** an `agy` review round can no longer pass without proof that the whole request reached the model:
