@@ -11,7 +11,7 @@ const WINDOWS = { fiveHour: 'five_hour', sevenDay: 'seven_day', thirtyDay: 'thir
 
 type Row = typeof providerLimits.$inferSelect;
 
-const toWindow = (row: Row | undefined): SubscriptionWindow | null =>
+const toWindow = (row: Row | undefined, newest: number): SubscriptionWindow | null =>
   row === undefined
     ? null
     : {
@@ -19,6 +19,7 @@ const toWindow = (row: Row | undefined): SubscriptionWindow | null =>
         utilization: Number((row.usedPercent / 100).toFixed(10)),
         resetsAt: toIso(row.resetsAt),
         status: row.status,
+        ...(row.observedAt.getTime() === newest ? {} : { observedAt: toIso(row.observedAt) }),
       };
 
 export class PgProviderLimitsRepository implements ProviderLimitsRepository {
@@ -40,7 +41,7 @@ export class PgProviderLimitsRepository implements ProviderLimitsRepository {
         resetsAt: toDate(window.resetsAt),
         status: window.status,
         source: SOURCE,
-        observedAt,
+        observedAt: window.observedAt === undefined ? observedAt : toDate(window.observedAt),
       };
       await this.db
         .insert(providerLimits)
@@ -64,10 +65,21 @@ export class PgProviderLimitsRepository implements ProviderLimitsRepository {
     if (rows.length === 0) return null;
     const newest = Math.max(...rows.map((row) => row.observedAt.getTime()));
     return {
-      fiveHour: toWindow(rows.find((row) => row.window === WINDOWS.fiveHour)),
-      sevenDay: toWindow(rows.find((row) => row.window === WINDOWS.sevenDay)),
+      fiveHour: toWindow(
+        rows.find((row) => row.window === WINDOWS.fiveHour),
+        newest,
+      ),
+      sevenDay: toWindow(
+        rows.find((row) => row.window === WINDOWS.sevenDay),
+        newest,
+      ),
       ...(rows.some((row) => row.window === WINDOWS.thirtyDay)
-        ? { thirtyDay: toWindow(rows.find((row) => row.window === WINDOWS.thirtyDay)) }
+        ? {
+            thirtyDay: toWindow(
+              rows.find((row) => row.window === WINDOWS.thirtyDay),
+              newest,
+            ),
+          }
         : {}),
       observedAt: toIso(new Date(newest)),
       ...(group === 'subscription' ? {} : { group }),

@@ -36,12 +36,14 @@ describe('LimitsPoller', () => {
     expect([p.reads(), p.changes()]).toEqual([1, 1]);
     p.later(5);
     await p.subject.check('agy', null);
+    await p.subject.settled();
     expect(p.reads()).toBe(2);
   });
 
   it('leaves fresh limits alone', async () => {
     const p = poller(async () => {});
     await p.subject.check('codex', '2027-01-02T09:59:00.000Z');
+    await p.subject.settled();
     expect(p.reads()).toBe(0);
   });
 
@@ -55,6 +57,8 @@ describe('LimitsPoller', () => {
 
   it('does not read a provider that cannot be used', async () => {
     const p = poller(async () => {}, 'Codex is not logged in');
+    await p.subject.check('codex', null);
+    await p.subject.settled();
     expect(await p.subject.check('codex', null)).toEqual({
       state: 'unavailable',
       reason: 'Codex is not logged in',
@@ -69,7 +73,7 @@ describe('limitsDto', () => {
 
   it('lists the expected windows of a quota nothing has reported', () => {
     expect(limitsDto(codex, null, ok).windows).toEqual([
-      { window: 'thirty_day', utilization: null, resetsAt: null },
+      { window: 'thirty_day', utilization: null, resetsAt: null, observedAt: null },
     ]);
   });
 

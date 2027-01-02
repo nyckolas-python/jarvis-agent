@@ -6,6 +6,8 @@ export interface SubscriptionWindow {
   readonly utilization: number;
   readonly resetsAt: IsoTime;
   readonly status: string;
+  /** Set when the window was last reported before the rest of the limits. */
+  readonly observedAt?: IsoTime;
 }
 
 /** Models that share one quota. Claude and codex have one; agy has two. */
@@ -32,11 +34,16 @@ export function mergeSubscriptionLimits(
   previous: SubscriptionLimits | null,
   next: SubscriptionLimits,
 ): SubscriptionLimits {
-  const thirtyDay = next.thirtyDay ?? previous?.thirtyDay;
+  // A carried window keeps the time it was really seen.
+  const carried = (window: SubscriptionWindow | null | undefined) =>
+    window == null || previous === null || previous.observedAt === next.observedAt
+      ? window
+      : { ...window, observedAt: window.observedAt ?? previous.observedAt };
+  const thirtyDay = next.thirtyDay ?? carried(previous?.thirtyDay);
   return {
-    fiveHour: next.fiveHour ?? previous?.fiveHour ?? null,
+    fiveHour: next.fiveHour ?? carried(previous?.fiveHour) ?? null,
     // A long window that moved to 30 days must not leave its old weekly copy behind.
-    sevenDay: next.sevenDay ?? (next.thirtyDay ? null : (previous?.sevenDay ?? null)),
+    sevenDay: next.sevenDay ?? (next.thirtyDay ? null : (carried(previous?.sevenDay) ?? null)),
     ...(thirtyDay === undefined ? {} : { thirtyDay }),
     observedAt: next.observedAt,
     ...(next.group === undefined ? {} : { group: next.group }),

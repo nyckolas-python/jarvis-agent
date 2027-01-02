@@ -531,6 +531,10 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     });
   const poller = new LimitsPoller({
     clock,
+    claude: () => {
+      const last = connections.last('claude');
+      return last?.status === 'failed' ? last.summary : null;
+    },
     changed: () => void hub.publish({ type: 'overview' }),
     sources: {
       codex: {
@@ -546,7 +550,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       },
       agy: {
         unavailable: async () => {
-          if (agy.expired()) return 'agy login has expired';
+          if (agy.dead()) return 'agy login has expired';
           const found = await agyAvailability(sandbox, agyLogin);
           return found.available ? null : found.reason;
         },

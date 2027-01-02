@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -305,6 +305,20 @@ describe('AgyRunner', () => {
     });
     const got = await run(async () => {}, { firstMessage: 'go on', resumeSessionId: 'old' });
     expect(got.prompts).toEqual(['go on']);
+  });
+
+  it('keeps the unsent file current while the run works', async () => {
+    const file = () => readFile(join(root, 'state.unsent'), 'utf8').catch(() => '');
+    const seen: string[] = [];
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+    await run(async (fake) => {
+      await settle();
+      seen.push(await file());
+      fake.update({ sessionUpdate: 'agent_thought_chunk', content: { text: 'hm' } });
+      await settle();
+      seen.push(await file());
+    });
+    expect(seen).toEqual(['do it\n', '']);
   });
 
   it('takes no message once the run is ending', async () => {

@@ -23,8 +23,10 @@ export const POLL_FAILED = 'The last read of the limits failed';
 
 /** Refreshes the limits in the background when someone looks at them and they are old. */
 export class LimitsPoller {
+  private readonly checked = new Map<PolledProvider, number>();
   private readonly attempted = new Map<PolledProvider, number>();
   private readonly failed = new Map<PolledProvider, number>();
+  private readonly unavailable = new Map<PolledProvider, string>();
   private readonly running = new Map<PolledProvider, Promise<void>>();
 
   constructor(
@@ -33,21 +35,35 @@ export class LimitsPoller {
       readonly clock: Clock;
       /** Tells the UI to read the overview again. */
       readonly changed: () => void;
+      /** Why claude cannot be used, from what the engine already knows; null when it can. */
+      readonly claude?: () => string | null;
     },
   ) {}
 
-  async check(provider: PolledProvider, observedAt: string | null): Promise<LimitsPollState> {
-    const source = this.deps.sources[provider];
-    const reason = await source.unavailable().catch(() => 'Its availability cannot be checked');
-    if (reason !== null) return { state: 'unavailable', reason };
+  /** Answers at once with what is known; anything slow happens in the background. */
+  async check(
+    provider: 'claude' | PolledProvider,
+    observedAt: string | null,
+  ): Promise<LimitsPollState> {
+    if (provider === 'claude') {
+      const reason = this.deps.claude?.() ?? null;
+      return reason === null ? OK : { state: 'unavailable', reason };
+    }
     const now = toMs(this.deps.clock.now());
     const seen = observedAt === null ? 0 : toMs(observedAt);
     const failedAt = this.failed.get(provider);
     // A run may have reported the limits after the failed read.
     const failing = failedAt !== undefined && failedAt >= seen;
-    const stale = failing || now - seen >= REFRESH_MS;
-    const due = now - (this.attempted.get(provider) ?? 0) >= REFRESH_MS;
-    if (stale && due && !this.running.has(provider)) this.start(provider, now);
+    const old = (at: number | undefined) => now - (at ?? 0) >= REFRESH_MS;
+    const stale = failing || old(seen);
+    if (
+      !this.running.has(provider) &&
+      (old(this.checked.get(provider)) || (stale && old(this.attempted.get(provider))))
+    ) {
+      this.start(provider, now, stale && old(this.attempted.get(provider)));
+    }
+    const reason = this.unavailable.get(provider);
+    if (reason !== undefined) return { state: 'unavailable', reason };
     return failing ? { state: 'failed', reason: POLL_FAILED } : OK;
   }
 
@@ -56,19 +72,32 @@ export class LimitsPoller {
     await Promise.all(this.running.values());
   }
 
-  private start(provider: PolledProvider, now: number): void {
+  private start(provider: PolledProvider, now: number, read: boolean): void {
+    this.checked.set(provider, now);
+    const task = this.look(provider, now, read).then((changed) => {
+      this.running.delete(provider);
+      if (changed) this.deps.changed();
+    });
+    this.running.set(provider, task);
+  }
+
+  /** Whether the UI has something new to show. */
+  private async look(provider: PolledProvider, now: number, read: boolean): Promise<boolean> {
+    const source = this.deps.sources[provider];
+    const before = this.unavailable.get(provider);
+    const reason = await source.unavailable().catch(() => 'Its availability cannot be checked');
+    if (reason !== null) {
+      this.unavailable.set(provider, reason);
+      return reason !== before;
+    }
+    this.unavailable.delete(provider);
+    if (!read) return before !== undefined;
     this.attempted.set(provider, now);
-    const read = this.deps.sources[provider]
-      .refresh()
-      .then(
-        () => void this.failed.delete(provider),
-        () => void this.failed.set(provider, now),
-      )
-      .then(() => {
-        this.running.delete(provider);
-        this.deps.changed();
-      });
-    this.running.set(provider, read);
+    await source.refresh().then(
+      () => void this.failed.delete(provider),
+      () => void this.failed.set(provider, now),
+    );
+    return true;
   }
 }
 
@@ -99,6 +128,7 @@ export function limitsDto(
         window: name,
         utilization: window?.utilization ?? null,
         resetsAt: window?.resetsAt ?? null,
+        observedAt: window === null ? null : (window.observedAt ?? stored?.observedAt ?? null),
       },
     ];
   });

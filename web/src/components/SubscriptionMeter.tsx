@@ -66,6 +66,10 @@ function WindowRow({ quota, window, state, now }: RowProps) {
       <span className={styles.row}>
         <span className={styles.text}>
           <span className={styles.muted}>{label} unknown</span>
+          <span className={styles.muted}>
+            seen{' '}
+            {window.observedAt === null ? 'never' : dateFormat.format(new Date(window.observedAt))}
+          </span>
         </span>
       </span>
     );
@@ -113,7 +117,6 @@ function Quota({
       PLAN_WINDOWS[claudePlan].includes(window.window) ||
       isKnown(window, limits.state, now),
   );
-  const unknown = windows.some((window) => !isKnown(window, limits.state, now));
   return (
     <span className={styles.quota} role="group" aria-label={`${quotaName(limits)} limits`}>
       <span className={styles.title}>{title}</span>
@@ -130,15 +133,7 @@ function Quota({
               now={now}
             />
           ))}
-          {unknown ? (
-            <span className={styles.note}>
-              {limits.state === 'failed' ? `${limits.reason}. ` : ''}
-              Last seen{' '}
-              {limits.observedAt === null
-                ? 'never'
-                : dateFormat.format(new Date(limits.observedAt))}
-            </span>
-          ) : null}
+          {limits.state === 'failed' ? <span className={styles.note}>{limits.reason}</span> : null}
         </>
       )}
     </span>

@@ -4,7 +4,7 @@ import { agyCliProbe, codexCliProbe } from './executor-cli-probes.js';
 
 const installed: Exec = async () => ({ exitCode: 0, stdout: '1.2.3\n', stderr: '' });
 const absent: Exec = async () => {
-  throw new Error('ENOENT');
+  throw Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' });
 };
 const codex = (account: unknown, over: { loggedIn?: boolean; unavailable?: string } = {}) =>
   codexCliProbe(installed, {

@@ -101,7 +101,12 @@ describe('Shell', () => {
             reason: null,
             observedAt: '2026-10-26T12:00:00.000Z',
             windows: [
-              { window: 'five_hour', utilization: 0.45, resetsAt: '2999-01-01T18:30:00.000Z' },
+              {
+                window: 'five_hour',
+                utilization: 0.45,
+                resetsAt: '2999-01-01T18:30:00.000Z',
+                observedAt: null,
+              },
             ],
           },
         ],

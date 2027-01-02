@@ -647,7 +647,7 @@ describe('RunScheduler auto-continue', () => {
     it('waits for the window to reset, says when, then continues by itself', async () => {
       const { a, thread, taskId } = await setup();
       const resetsAt = new Date(Date.parse(a.clock.now()) + 60 * 60_000).toISOString();
-      a.db.tables.providerLimits.set('claude', {
+      a.db.tables.providerLimits.set('claude:subscription', {
         fiveHour: { utilization: 1, resetsAt, status: 'rejected' },
         sevenDay: null,
         observedAt: a.clock.now(),
@@ -663,11 +663,12 @@ describe('RunScheduler auto-continue', () => {
         ),
       ).toBe(true);
 
-      a.clock.advanceMinutes(30);
+      // Past the 30-minute fallback: only the stored reset time keeps the run waiting.
+      a.clock.advanceMinutes(45);
       await a.scheduler.resumeQueued();
       expect(a.runner.live).toEqual([]);
 
-      a.clock.advanceMinutes(33);
+      a.clock.advanceMinutes(18);
       await a.scheduler.resumeQueued();
       expect(a.runner.live.map((p) => p.spec.taskId)).toEqual([taskId]);
       expect(await a.scheduler.isQueued(taskId)).toBe(false);

@@ -12,7 +12,14 @@ import type { ProcessSandbox } from '../../application/ports/process-sandbox.js'
 import type { SubscriptionLimits } from '../../domain/index.js';
 import { scrub, scrubDeep } from '../sandbox/scrub.js';
 import { copyWorkspace } from '../sandbox/workspace-copy.js';
-import { AgyAccount, isLoginError, lastObject, readAllLimits, readLimits } from './agy-account.js';
+import {
+  AgyAccount,
+  isLoginError,
+  lastObject,
+  readAllLimits,
+  readLimits,
+  type AgyLimits,
+} from './agy-account.js';
 import {
   AGY_COMMAND,
   AGY_ENV,
@@ -160,17 +167,25 @@ export class AgyModelProvider implements ModelProvider {
     }
     if (result.status === 'not_logged_in') return { ...result, detail: NOT_LOGGED_IN };
     if (result.status === 'ok') return result;
-    if (result.status === 'unavailable' && (await this.exhausted(request))) {
-      result = { ...result, status: 'quota' };
+    if (result.status === 'unavailable' || result.status === 'quota') {
+      const found = await this.exhaustedLimits(request);
+      if (found !== null) {
+        result = {
+          ...result,
+          status: 'quota',
+          ...(found.resetsAt === undefined ? {} : { resetsAt: found.resetsAt }),
+        };
+      }
     }
     return { ...result, detail: this.options.redact(result.detail) };
   }
 
   /** Asked only after a failed request: does the report explain the failure? */
-  private async exhausted(request: ModelRequest): Promise<boolean> {
+  private async exhaustedLimits(request: ModelRequest): Promise<AgyLimits | null> {
     const reply = await this.account.usage(request.signal).catch(() => null);
-    if (reply?.status !== 'ok') return false;
-    return readLimits(reply.result, request.model, this.options.now())?.exhausted === true;
+    if (reply?.status !== 'ok') return null;
+    const found = readLimits(reply.result, request.model, this.options.now());
+    return found?.exhausted === true ? found : null;
   }
 
   private async print(request: ModelRequest): Promise<ModelResult> {

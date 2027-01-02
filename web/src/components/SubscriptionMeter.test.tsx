@@ -14,8 +14,13 @@ const quota = (over: Partial<ProviderLimitsDto> = {}): ProviderLimitsDto => ({
   reason: null,
   observedAt: '2026-12-01T09:59:00.000Z',
   windows: [
-    { window: 'five_hour', utilization: 0.45, resetsAt: '2026-12-01T18:30:00.000Z' },
-    { window: 'seven_day', utilization: 1, resetsAt: LATER },
+    {
+      window: 'five_hour',
+      utilization: 0.45,
+      resetsAt: '2026-12-01T18:30:00.000Z',
+      observedAt: null,
+    },
+    { window: 'seven_day', utilization: 1, resetsAt: LATER, observedAt: null },
   ],
   ...over,
 });
@@ -30,7 +35,7 @@ describe('SubscriptionMeter', () => {
         quota(),
         quota({
           provider: 'codex',
-          windows: [{ window: 'thirty_day', utilization: 0.2, resetsAt: LATER }],
+          windows: [{ window: 'thirty_day', utilization: 0.2, resetsAt: LATER, observedAt: null }],
         }),
         quota({ provider: 'agy', group: 'gemini' }),
         quota({ provider: 'agy', group: 'claude_gpt' }),
@@ -61,21 +66,40 @@ describe('SubscriptionMeter', () => {
       quota({
         observedAt: null,
         windows: [
-          { window: 'five_hour', utilization: 0.9, resetsAt: '2026-12-01T09:00:00.000Z' },
-          { window: 'seven_day', utilization: null, resetsAt: null },
+          {
+            window: 'five_hour',
+            utilization: 0.9,
+            resetsAt: '2026-12-01T09:00:00.000Z',
+            observedAt: null,
+          },
+          { window: 'seven_day', utilization: null, resetsAt: null, observedAt: null },
         ],
       }),
     ]);
     expect(group('Claude').getByText('5h unknown')).toBeInTheDocument();
     expect(group('Claude').getByText('Week unknown')).toBeInTheDocument();
-    expect(group('Claude').getByText('Last seen never')).toBeInTheDocument();
+    expect(group('Claude').getAllByText('seen never')).toHaveLength(2);
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
   it('shows a failed read as unknown with the last observation', () => {
-    show([quota({ state: 'failed', reason: 'The last read of the limits failed' })]);
+    show([
+      quota({
+        state: 'failed',
+        reason: 'The last read of the limits failed',
+        windows: [
+          {
+            window: 'five_hour',
+            utilization: 0.4,
+            resetsAt: LATER,
+            observedAt: '2026-12-01T09:59:00.000Z',
+          },
+        ],
+      }),
+    ]);
     expect(group('Claude').getByText('5h unknown')).toBeInTheDocument();
-    expect(group('Claude').getByText(/failed\. Last seen Dec 1/)).toBeInTheDocument();
+    expect(group('Claude').getByText(/^seen Dec 1/)).toBeInTheDocument();
+    expect(group('Claude').getByText(/read of the limits failed/)).toBeInTheDocument();
   });
 
   it('shows why a provider is unavailable instead of percentages', () => {
@@ -86,7 +110,11 @@ describe('SubscriptionMeter', () => {
 
   it('shows only the weekly window for an Ultra plan without a 5-hour report', () => {
     show(
-      [quota({ windows: [{ window: 'five_hour', utilization: null, resetsAt: null }] })],
+      [
+        quota({
+          windows: [{ window: 'five_hour', utilization: null, resetsAt: null, observedAt: null }],
+        }),
+      ],
       'ultra',
     );
     expect(screen.queryByText('5h unknown')).not.toBeInTheDocument();

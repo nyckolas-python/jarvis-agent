@@ -176,7 +176,7 @@ export class GetOverview {
         .at(-1) ?? null;
     const polls = new Map(
       await Promise.all(
-        (['codex', 'agy'] as const).map(
+        (['claude', 'codex', 'agy'] as const).map(
           async (provider) =>
             [provider, await this.deps.poller?.check(provider, newest(provider))] as const,
         ),
@@ -186,7 +186,7 @@ export class GetOverview {
       limitsDto(
         quota,
         stored[i] ?? null,
-        (quota.provider === 'claude' ? undefined : polls.get(quota.provider)) ?? {
+        polls.get(quota.provider) ?? {
           state: 'ok',
           reason: null,
         },

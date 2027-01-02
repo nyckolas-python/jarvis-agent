@@ -19,6 +19,8 @@ export const LimitWindowSchema = z.object({
   /** 0..1 of the window's allowance used. */
   utilization: z.number().min(0).nullable(),
   resetsAt: IsoDateSchema.nullable(),
+  /** When this window was last reported; null when it never was. */
+  observedAt: IsoDateSchema.nullable(),
 });
 export type LimitWindowDto = z.infer<typeof LimitWindowSchema>;
 

@@ -13,7 +13,7 @@ export function watchAgyLogin(
   runner: AgentRunner,
   renew: () => Promise<boolean>,
   nowMs: () => number = Date.now,
-): { readonly runner: AgentRunner; expired(): boolean } {
+): { readonly runner: AgentRunner; expired(): boolean; dead(): boolean } {
   let dead = false;
   let checkedAt = 0;
   const recheck = (): void => {
@@ -40,6 +40,8 @@ export function watchAgyLogin(
           },
         }),
     },
+    /** The same answer without a renewal: for reads that must not touch the login. */
+    dead: () => dead,
     expired: () => {
       if (dead) recheck();
       return dead;

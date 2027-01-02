@@ -2,9 +2,9 @@ import type { ConnectionOutcome } from '../../application/ports/connection-check
 import type { Exec } from './exec.js';
 import { detail, type Probe } from './probe.js';
 
-const VERSION_TIMEOUT_MS = 5000;
-/** Shorter than the deadline of a check, so a slow answer is a warning and not a failed check. */
-const LOGIN_TIMEOUT_MS = 7000;
+const VERSION_TIMEOUT_MS = 3000;
+/** One budget for a whole probe, below the deadline of a check: a slow answer is a warning. */
+const BUDGET_MS = 8000;
 
 export interface CodexLogin {
   /** Why the login cannot be read at all, such as a missing sandbox; null when it can. */
@@ -36,28 +36,48 @@ const outcome = (
   details: Details,
 ): ConnectionOutcome => ({ status, summary, details });
 
-async function versionOf(exec: Exec, command: string): Promise<string | null> {
+type Version = { readonly version: string } | { readonly failed: ConnectionOutcome };
+
+async function versionOf(exec: Exec, command: string, install: string): Promise<Version> {
   const found = await exec(command, ['--version'], { timeoutMs: VERSION_TIMEOUT_MS }).catch(
-    () => null,
+    (error: unknown) => (record(error)['code'] === 'ENOENT' ? 'missing' : null),
   );
-  if (found === null || found.exitCode !== 0) return null;
-  return found.stdout.trim().split('\n').at(-1) ?? 'unknown';
+  if (found === 'missing') {
+    return { failed: outcome('not_configured', `Cannot run "${command}". ${install}`, []) };
+  }
+  if (found === null || found.exitCode !== 0) {
+    return { failed: outcome('warning', `"${command} --version" did not answer`, []) };
+  }
+  return { version: found.stdout.trim().split('\n').at(-1) ?? 'unknown' };
 }
 
-const missing = (command: string): ConnectionOutcome =>
-  outcome('not_configured', `Cannot run "${command}". Install it on the engine machine.`, []);
+const within = (probe: (signal: AbortSignal) => Promise<ConnectionOutcome>): Probe => {
+  return async () => {
+    const signal = AbortSignal.timeout(BUDGET_MS);
+    const late = new Promise<ConnectionOutcome>((resolve) => {
+      signal.addEventListener('abort', () =>
+        resolve(outcome('warning', 'Login not checked: no answer in time', [])),
+      );
+    });
+    return Promise.race([probe(signal), late]);
+  };
+};
 
 /** Codex CLI: installed, logged in, and how. Spends no tokens and never refreshes the login. */
 export function codexCliProbe(exec: Exec, login: CodexLogin): Probe {
-  return async () => {
-    const version = await versionOf(exec, 'codex');
-    if (version === null) return missing('codex');
-    const details = [detail('Version', version)];
+  return within(async (signal) => {
+    const found = await versionOf(
+      exec,
+      'codex',
+      'Install it with `npm i -g @openai/codex`, then run `codex login`.',
+    );
+    if ('failed' in found) return found.failed;
+    const details = [detail('Version', found.version)];
     const loggedOut = outcome('not_configured', 'Not logged in. Run `codex login`.', details);
     if (!(await login.hasLogin())) return loggedOut;
     const reason = await login.unavailable();
     if (reason !== null) return outcome('warning', `Login not checked: ${reason}`, details);
-    const reply = await login.account(AbortSignal.timeout(LOGIN_TIMEOUT_MS));
+    const reply = await login.account(signal);
     if (reply.status !== 'ok') {
       return outcome('warning', 'Login not checked: codex gave no usable answer', details);
     }
@@ -81,21 +101,25 @@ export function codexCliProbe(exec: Exec, login: CodexLogin): Probe {
       detail('Login', 'ChatGPT'),
       ...(plan === null ? [] : [detail('Plan', plan)]),
     ]);
-  };
+  });
 }
 
 /** Antigravity CLI: it reports no login method, plan or expiry, only whether the login works. */
 export function agyCliProbe(exec: Exec, login: AgyLoginCheck): Probe {
-  return async () => {
-    const version = await versionOf(exec, 'agy');
-    if (version === null) return missing('agy');
-    const details = [detail('Version', version)];
+  return within(async (signal) => {
+    const found = await versionOf(
+      exec,
+      'agy',
+      'Install the Antigravity CLI on the engine machine, then run `agy login`.',
+    );
+    if ('failed' in found) return found.failed;
+    const details = [detail('Version', found.version)];
     if (!(await login.hasLogin())) {
       return outcome('not_configured', 'Not logged in. Run `agy login`.', details);
     }
     const reason = await login.unavailable();
     if (reason !== null) return outcome('warning', `Login not checked: ${reason}`, details);
-    const reply = await login.usage(AbortSignal.timeout(LOGIN_TIMEOUT_MS));
+    const reply = await login.usage(signal);
     if (reply.status === 'ok') return outcome('ok', 'Logged in', details);
     return outcome(
       'warning',
@@ -104,5 +128,5 @@ export function agyCliProbe(exec: Exec, login: AgyLoginCheck): Probe {
         : 'Login not checked: agy gave no usable answer',
       details,
     );
-  };
+  });
 }

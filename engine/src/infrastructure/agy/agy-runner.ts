@@ -161,6 +161,10 @@ class Execution implements RunHandle {
   private readonly queued: string[] = [];
   /** Owner input agy has not confirmed yet: kept for the next run if this one ends first. */
   private held: string[] = [];
+  /** Writes of the unsent file, in order. */
+  private writes: Promise<void> = Promise.resolve();
+  /** Set once this run will send no further prompt, before its outcome is known. */
+  private closing = false;
   private readonly shown = new Set<string>();
   private chain: Promise<void> = Promise.resolve();
   private readonly finished: Promise<void>;
@@ -186,8 +190,10 @@ class Execution implements RunHandle {
   /** ACP cannot steer a turn: what arrives during one is the next prompt. */
   send(text: string): boolean {
     // A run that is ending takes nothing: the message has to stay queued for the next one.
-    if (this.settled || this.stopRequested || this.outcome !== undefined) return false;
+    if (this.settled || this.closing || this.stopRequested || this.outcome !== undefined)
+      return false;
     this.queued.push(text);
+    this.persist();
     return true;
   }
 
@@ -201,6 +207,7 @@ class Execution implements RunHandle {
     const { options, spec } = this;
     const earlier = (await readFile(this.unsentFile(), 'utf8').catch(() => '')).trim();
     this.held = [...(earlier === '' ? [] : [earlier]), spec.firstMessage];
+    this.persist();
     // Costs no tokens; it also renews an old token before a copy of it goes into the sandbox.
     let reply = await this.account.usage();
     if (isLoginError(reply)) {
@@ -250,6 +257,7 @@ class Execution implements RunHandle {
       this.stderrTail = (this.stderrTail + chunk.toString()).slice(-4096);
     });
     void child.done.then((exit) => {
+      this.closing = true;
       client.close();
       if (this.stopRequested) return this.finish({ type: 'stopped' });
       if (this.outcome !== undefined) return this.finish(this.outcome);
@@ -287,6 +295,7 @@ class Execution implements RunHandle {
 
   private promptQueued(): Promise<void> {
     this.held = this.queued.splice(0);
+    this.persist();
     return this.prompt(this.held.join('\n\n'));
   }
 
@@ -338,7 +347,7 @@ class Execution implements RunHandle {
     this.flushMessage();
     this.addUsage(record(reply['usage']));
     // The session has the input now.
-    this.held = [];
+    this.confirm();
     this.usage = plus(this.usage, this.turnUsage ?? usageOf({}));
     if (this.outcome !== undefined) return;
     const why = String(reply['stopReason']);
@@ -375,6 +384,7 @@ class Execution implements RunHandle {
 
   /** A turn that failed: an exhausted quota or a dead login is told apart. */
   private async broke(said: string): Promise<void> {
+    this.closing = true;
     this.prompting = false;
     // A stopped or ended run reports nothing more.
     if (this.settled || this.stopRequested) return;
@@ -392,7 +402,7 @@ class Execution implements RunHandle {
     if (method !== 'session/update' || !this.prompting) return;
     const update = record(params['update']);
     const kind = update['sessionUpdate'];
-    if (ACTIVITY.has(String(kind))) this.held = [];
+    if (ACTIVITY.has(String(kind))) this.confirm();
     if (kind === 'agent_message_chunk') {
       const id = String(update['messageId']);
       if (id !== this.message.id) this.flushMessage();
@@ -548,12 +558,23 @@ class Execution implements RunHandle {
     return `${this.options.paths(this.spec).stateDir}.unsent`;
   }
 
+  private confirm(): void {
+    if (this.held.length === 0) return;
+    this.held = [];
+    this.persist();
+  }
+
+  /** The file follows every change, so an engine that dies mid-run loses and repeats nothing. */
+  private persist(): void {
+    this.writes = this.writes.then(() => this.keepUnsent()).catch(() => {});
+  }
+
   /**
    * The engine counts a run's input as delivered when the run starts. What agy never confirmed (no
    * quota, no login, a failed turn) is kept for the task's next run.
    */
   private async keepUnsent(): Promise<void> {
-    const unsent = [...this.held, ...this.queued.splice(0)];
+    const unsent = [...this.held, ...this.queued];
     const file = this.unsentFile();
     if (unsent.length === 0) return rm(file, { force: true });
     await mkdir(dirname(file), { recursive: true });
@@ -570,7 +591,8 @@ class Execution implements RunHandle {
     const gone = (path: string) => rm(path, { recursive: true, force: true }).catch(() => {});
     if (this.stateDir !== undefined) await gone(tokenCopy(this.stateDir));
     if (this.scratch !== undefined) await gone(this.scratch);
-    await this.keepUnsent().catch(() => {});
+    this.persist();
+    await this.writes;
     this.enqueue(() => this.listener.exit(outcome));
     await this.chain;
     this.resolveFinished();
