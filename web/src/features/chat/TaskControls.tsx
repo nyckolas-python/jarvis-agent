@@ -3,6 +3,7 @@ import {
   type ProviderName,
   type TaskModel,
   type ThreadDetailDto,
+  type ExecutorDto,
 } from '@jarvis/shared';
 import {
   useCanMutate,
@@ -68,6 +69,17 @@ export function ModelSelect({ thread }: { thread: ThreadDetailDto }) {
   );
 }
 
+/** The name, plus why it cannot be picked or until when its limit is used up. */
+function executorOptionText({ label, unavailable, limitedUntil }: ExecutorDto): string {
+  if (unavailable !== undefined) return `${label} — ${unavailable}`;
+  if (limitedUntil === undefined) return label;
+  const until = new Date(limitedUntil).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  return `${label} — limit until ${until}`;
+}
+
 /**
  * Who executes the thread's next task, chosen in the composer before the task exists. While a task
  * is active the selector is `locked` and only shows its executor.
@@ -103,8 +115,12 @@ export function ExecutorSelect({
           <option value={value}>{value}</option>
         ) : null}
         {executors.map((executor) => (
-          <option key={executor.name} value={executor.name}>
-            {executor.label}
+          <option
+            key={executor.name}
+            value={executor.name}
+            disabled={executor.unavailable !== undefined}
+          >
+            {executorOptionText(executor)}
           </option>
         ))}
       </select>
