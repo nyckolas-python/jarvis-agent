@@ -79,11 +79,13 @@ export class RunSink implements RunListener {
   subscriptionLimits(limits: SubscriptionLimits): Promise<void> {
     return this.enqueue('subscription limits', () =>
       this.deps.uow.run(async (tx) => {
+        const session = await tx.sessions.get(this.live.sessionId);
+        const provider = session?.provider ?? DEFAULT_PROVIDER;
         const stored =
           limits.fiveHour === null || limits.sevenDay === null
-            ? await tx.providerLimits.get(DEFAULT_PROVIDER)
+            ? await tx.providerLimits.get(provider)
             : null;
-        await tx.providerLimits.save(DEFAULT_PROVIDER, mergeSubscriptionLimits(stored, limits));
+        await tx.providerLimits.save(provider, mergeSubscriptionLimits(stored, limits));
       }),
     );
   }

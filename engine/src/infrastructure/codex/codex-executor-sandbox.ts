@@ -26,7 +26,7 @@ const statOf = (path: string) => lstat(path).catch(() => null);
  * The git directories of a worktree, to be mounted read-only. A `.git` file that points anywhere
  * but into `<repo>/.git/worktrees/` is refused: it would choose what gets mounted.
  */
-async function gitMounts(cwd: string): Promise<SandboxMount[]> {
+export async function gitMounts(cwd: string): Promise<SandboxMount[]> {
   const dotGit = join(cwd, '.git');
   const found = await statOf(dotGit);
   if (found === null) return [];

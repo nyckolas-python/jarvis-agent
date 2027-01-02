@@ -245,7 +245,12 @@ export class StartRun {
         pullRequest: checked?.line ?? null,
         criteriaSources: checked?.criteria ?? null,
         pullRequestText: checked?.text ?? null,
-        uiCheck: config.current().ui.enabled ? 'available' : 'disabled: ui.enabled is false',
+        uiCheck:
+          task.provider !== DEFAULT_PROVIDER
+            ? `disabled: ${task.provider} tasks are not UI-checked; say so in the PR description`
+            : config.current().ui.enabled
+              ? 'available'
+              : 'disabled: ui.enabled is false',
         notice,
         preferences: ownerSections(profile),
         memory: await workerMemoryBlock({
@@ -471,16 +476,22 @@ export class StartRun {
     const spec: RunSpec = {
       runId: run.id,
       role: run.role,
+      provider: session.provider,
       cwd: prepared.cwd,
       firstMessage: prepared.firstMessage,
       ...(session.providerSessionId === null ? {} : { resumeSessionId: session.providerSessionId }),
       // The owner may switch a task to another model; it applies from the run that starts next.
+      // The configured models and the task's model are claude's; another executor takes its own default.
       model:
-        run.role === 'worker'
-          ? (prepared.task?.model ?? current.models.worker)
-          : current.models.dispatcher,
+        session.provider !== DEFAULT_PROVIDER
+          ? ''
+          : run.role === 'worker'
+            ? (prepared.task?.model ?? current.models.worker)
+            : current.models.dispatcher,
       maxTurns: current.limits.maxTurnsPerRun,
-      maxBudgetUsd: current.limits.maxBudgetUsdPerRun,
+      ...(session.provider === DEFAULT_PROVIDER
+        ? { maxBudgetUsd: current.limits.maxBudgetUsdPerRun }
+        : {}),
       runToken: live.token,
       keepStdinOpen: run.role === 'worker',
       ...(run.taskId === null

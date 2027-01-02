@@ -12,11 +12,20 @@ const registry: readonly Provider[] = [
 const input = { title: 'Export button', description: 'Add an export button' };
 
 describe('executor provider', () => {
-  it('offers only providers with an execution adapter', () => {
+  it('offers only providers with an execution adapter', async () => {
     expect(executorsOf(registry).map((provider) => provider.name)).toEqual(['claude']);
-    expect(new GetProviders({ providerRegistry: registry }).execute()).toEqual({
+    expect(await new GetProviders({ providerRegistry: registry }).execute()).toEqual({
       executors: [{ name: 'claude', label: 'Claude', isDefault: true }],
     });
+  });
+
+  it('says why an executor cannot be picked', async () => {
+    const providers = new GetProviders({
+      providerRegistry: registry,
+      executorState: async () => ({ unavailable: 'Codex is not logged in' }),
+    });
+
+    expect((await providers.execute()).executors[0]?.unavailable).toBe('Codex is not logged in');
   });
 
   it('stores the choice on the thread of the message', async () => {

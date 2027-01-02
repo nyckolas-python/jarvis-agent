@@ -12,6 +12,7 @@ import {
   type Task,
   type TaskEvent,
   repoSlug,
+  DEFAULT_PROVIDER,
 } from '../../domain/index.js';
 import { redOnBase } from './base-comparison.js';
 import { ForbiddenError } from '../errors.js';
@@ -545,7 +546,11 @@ export class OpenPr {
           'There is no commit beyond the base branch yet: commit your work, then call open_pr.',
       };
     }
-    const missing = uiCheckMissing(task, journal, status, deps.config.current().ui);
+    // A sandboxed executor's task is not UI-checked; the run context says so and the PR repeats it.
+    const missing =
+      task.provider === DEFAULT_PROVIDER
+        ? uiCheckMissing(task, journal, status, deps.config.current().ui)
+        : null;
     if (missing !== null) return missing;
     const headSha = await deps.branchPublisher.headSha(task.id);
     const review = await reviewGate(deps, task, headSha);
@@ -864,6 +869,7 @@ export class OpenPr {
     const outcome = await deps.checkRunner
       .run({
         cwd: input.worktreePath,
+        sandboxed: task.provider !== DEFAULT_PROVIDER,
         commands,
         timeoutMs: limits.checkTimeoutMinutes * 60_000,
         signal,
