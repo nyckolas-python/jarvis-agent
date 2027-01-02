@@ -208,8 +208,8 @@ class Execution implements RunHandle {
       reply = await this.account.usage();
       if (isLoginError(reply)) return this.fail(LOGIN_FAILED);
     }
-    const limits = reply.status === 'ok' ? this.limitsOf(reply.result) : null;
-    if (limits?.exhausted === true) return this.finish(this.limited(limits.resetsAt));
+    // The report alone stops nothing: it has said "used up" while requests still passed.
+    if (reply.status === 'ok') this.limitsOf(reply.result);
     if (this.stopRequested) return this.finish({ type: 'stopped' });
 
     this.scratch = await mkdtemp(join(tmpdir(), 'agy-run-'));

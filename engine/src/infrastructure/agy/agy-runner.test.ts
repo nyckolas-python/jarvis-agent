@@ -276,7 +276,7 @@ describe('AgyRunner', () => {
   });
 
   it('keeps the input of a run that had no quota for the next run', async () => {
-    await run(async () => {}, {}, { left: 0 });
+    await run(async () => ({ error: { code: -32603, message: 'quota' } }), {}, { left: 0 });
     const got = await run(async () => {}, { firstMessage: 'go on' });
     expect(got.prompts[0]).toMatch(/do it[\s\S]*go on$/);
   });
@@ -375,13 +375,18 @@ describe('AgyRunner', () => {
     expect(got.commits).toMatchObject([{ cwd, taskId: 'T-1', message: 'feat: x' }]);
   });
 
-  it('does not start on an exhausted quota and names the reset time', async () => {
+  it('sends the request although the usage report says the quota is used up', async () => {
     const got = await run(async () => {}, {}, { left: 0 });
+    expect(got.prompts).toHaveLength(1);
+    expect(got.outcome).toMatchObject({ type: 'result', subtype: 'success' });
+  });
+
+  it('names the reset time when the request fails and the quota is used up', async () => {
+    const got = await run(async () => ({ error: { code: -1, message: 'no' } }), {}, { left: 0 });
     expect(got.outcome).toEqual({
       type: 'rate_limited',
       message: 'agy usage limit reached; resets at 2027-01-02T05:00:00.000Z',
     });
-    expect(got.request).toBeUndefined();
   });
 
   it('reads a quota error of a turn as a reached limit', async () => {

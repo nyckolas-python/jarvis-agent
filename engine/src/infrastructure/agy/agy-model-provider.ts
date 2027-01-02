@@ -131,10 +131,7 @@ export class AgyModelProvider implements ModelProvider {
     this.account = new AgyAccount(options.sandbox, this.login);
   }
 
-  /**
-   * Costs no tokens; `model` picks the quota group. Limits that cannot be read block nothing: the
-   * run itself then tells.
-   */
+  /** Costs no tokens. Only a dead login blocks: the run itself tells whether the quota is used up. */
   async checkQuota(signal?: AbortSignal, model?: string): Promise<ProviderBlock | null> {
     const loggedOut: ProviderBlock = { status: 'not_logged_in', detail: NOT_LOGGED_IN };
     if (!(await hasLogin(this.login))) return loggedOut;
@@ -149,14 +146,8 @@ export class AgyModelProvider implements ModelProvider {
     for (const limits of readAllLimits(reply.result, this.options.now())) {
       await this.options.saveLimits(limits).catch(() => {});
     }
-    const found = readLimits(reply.result, model, this.options.now());
-    if (found === null) return null;
-    if (!found.exhausted) return null;
-    return {
-      status: 'quota',
-      detail: 'the agy usage limit is used up',
-      ...(found.resetsAt === undefined ? {} : { resetsAt: found.resetsAt }),
-    };
+    // "Used up" in the report blocks nothing: it has said so while requests still passed.
+    return null;
   }
 
   async run(request: ModelRequest): Promise<ModelResult> {
@@ -169,7 +160,17 @@ export class AgyModelProvider implements ModelProvider {
     }
     if (result.status === 'not_logged_in') return { ...result, detail: NOT_LOGGED_IN };
     if (result.status === 'ok') return result;
+    if (result.status === 'unavailable' && (await this.exhausted(request))) {
+      result = { ...result, status: 'quota' };
+    }
     return { ...result, detail: this.options.redact(result.detail) };
+  }
+
+  /** Asked only after a failed request: does the report explain the failure? */
+  private async exhausted(request: ModelRequest): Promise<boolean> {
+    const reply = await this.account.usage(request.signal).catch(() => null);
+    if (reply?.status !== 'ok') return false;
+    return readLimits(reply.result, request.model, this.options.now())?.exhausted === true;
   }
 
   private async print(request: ModelRequest): Promise<ModelResult> {
