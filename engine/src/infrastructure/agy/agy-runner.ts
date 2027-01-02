@@ -65,7 +65,7 @@ const NOT_FOR_RESEARCH = [
   'pr_status',
   'comment_on_pr',
 ];
-const LOGIN_FAILED = 'agy has no valid login; run `agy login` on the engine machine';
+export const LOGIN_FAILED = 'agy has no valid login; run `agy login` on the engine machine';
 const EXIT_GRACE_MS = 2000;
 
 const COMMIT_TOOL: BridgedTool = {

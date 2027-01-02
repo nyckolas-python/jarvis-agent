@@ -46,8 +46,10 @@ export function protectedPaths(home: string, jarvisHome: string): ProtectedPath[
   return [
     {
       path: jarvisHome,
-      // The work itself: task artifacts, worktrees, their clones and codex's session files.
-      except: ['tasks', 'worktrees', 'repos', 'codex-sessions'].map((dir) => join(jarvisHome, dir)),
+      // The work itself: task artifacts, worktrees, their clones and the session files of codex and agy.
+      except: ['tasks', 'worktrees', 'repos', 'codex-sessions', 'agy-sessions'].map((dir) =>
+        join(jarvisHome, dir),
+      ),
     },
     { path: join(home, '.ssh') },
     { path: join(home, '.config', 'gh') },
