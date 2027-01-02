@@ -57,6 +57,12 @@ export async function commitWorktree(request: CommitRequest): Promise<CommitResu
     await git('add', '-A');
     // The engine's own folder is never part of the work.
     await git('reset', '-q', '--', '.jarvis');
+    // A repository made after the scan above would be staged as a link, and git reads its config.
+    const raw = await git('diff', '--cached', '--raw', '--no-ext-diff', '--ignore-submodules=none');
+    if (/^:\d{6} 160000 /m.test(raw)) {
+      await git('reset', '-q');
+      return { ok: false, reason: 'a nested git repository was staged' };
+    }
     const staged = await git('diff', '--cached', '--name-only', '--no-ext-diff');
     if (staged.trim() === '') return { ok: false, reason: 'nothing to commit' };
     await git('commit', '-q', '--no-verify', '-m', message);

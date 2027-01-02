@@ -183,7 +183,9 @@ export class GitWorktreeManager implements WorktreeManager {
     }
     const head = (await runGit(['rev-parse', 'HEAD'], { cwd: path })).trim();
     // Untracked files are listed, ignored ones (dependencies, build output) are not.
-    const changes = (await runGit(['status', '--porcelain'], { cwd: path }))
+    const changes = (
+      await runGit(['status', '--porcelain', '--ignore-submodules=all'], { cwd: path })
+    )
       .split('\n')
       .filter((line) => line.length > 0)
       .map((line) => line.slice(3))

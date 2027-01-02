@@ -34,15 +34,20 @@ export class SandboxCheckRunner implements CheckRunner {
     for (const command of spec.commands) {
       if (spec.signal.aborted) break;
       const started = Date.now();
+      // No git data (the clean base checkout) means no comparison: a check that calls git would fail
+      // there and be excused as red on the base too.
+      let git: Awaited<ReturnType<typeof gitMounts>>;
+      try {
+        git = await gitMounts(spec.cwd);
+      } catch (error) {
+        return { results, unavailable: { command, detail: (error as Error).message } };
+      }
       const launch = await this.options.sandbox.start({
         command: 'sh',
         args: ['-c', command],
         cwd: spec.cwd,
         env: { CI: 'true', HOME: '/tmp', PATH: this.options.path ?? '/usr/bin:/bin' },
-        mounts: [
-          { source: spec.cwd, writable: true }, // The engine's own clean checkout of the base has no such pointer: nothing to mount then.
-          ...(await gitMounts(spec.cwd).catch(() => [])),
-        ],
+        mounts: [{ source: spec.cwd, writable: true }, ...git],
         allowHosts: this.options.allowHosts,
         timeoutMs: spec.timeoutMs,
         signal: spec.signal,

@@ -91,7 +91,14 @@ export class GitBranchPublisher implements BranchPublisher {
 
   async diff(taskId: string, baseBranch?: string): Promise<string> {
     const base = await this.baseRef(taskId, baseBranch);
-    return this.read(taskId, ['diff', '--no-ext-diff', '--no-textconv', `${base}...HEAD`, '--']);
+    return this.read(taskId, [
+      'diff',
+      '--no-ext-diff',
+      '--ignore-submodules=all',
+      '--no-textconv',
+      `${base}...HEAD`,
+      '--',
+    ]);
   }
 
   async status(taskId: string, baseBranch?: string): Promise<BranchStatus> {
@@ -99,6 +106,7 @@ export class GitBranchPublisher implements BranchPublisher {
     const [porcelain, ahead, changed] = await Promise.all([
       this.read(taskId, [
         'status',
+        '--ignore-submodules=all',
         '--porcelain=v1',
         '-z',
         '--no-renames',
@@ -111,6 +119,7 @@ export class GitBranchPublisher implements BranchPublisher {
         '-z',
         '--no-renames',
         '--no-ext-diff',
+        '--ignore-submodules=all',
         '--no-textconv',
         `${base}...HEAD`,
         '--',
