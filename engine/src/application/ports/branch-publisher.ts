@@ -32,7 +32,12 @@ export interface BranchPublisher {
   /** HEAD of the task's worktree. */
   headSha(taskId: string): Promise<string>;
   /** `base` is the task repo's base branch; the configured `repo.baseBranch` when left out. */
-  status(taskId: string, base?: string): Promise<BranchStatus>;
+  status(
+    taskId: string,
+    base?: string,
+    /** `sandboxed`: the executor could write submodule configs, so git must not enter one. */
+    options?: { readonly sandboxed?: boolean },
+  ): Promise<BranchStatus>;
   /**
    * Pushes exactly `sha` to `refs/heads/<branch>` of `repo`, fast-forward only. With
    * `createOnly` the branch must not exist there yet. Refuses `base` and any name that is not a

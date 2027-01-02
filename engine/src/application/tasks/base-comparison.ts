@@ -47,6 +47,8 @@ export async function redOnBase(
   deps: BaseComparisonDeps,
   input: {
     readonly taskId: string;
+    /** As in `CheckRunSpec`: both runs happen where the task's own checks ran. */
+    readonly sandboxed?: boolean;
     /** The task repo's base branch. */
     readonly base: string;
     readonly reds: readonly string[];
@@ -77,6 +79,7 @@ export async function redOnBase(
           const install = await deps.repoInfo.installCommand(cwd);
           if (install === null) continue;
           const installed = await deps.checkRunner.run({
+            sandboxed: input.sandboxed === true,
             cwd,
             commands: [install],
             timeoutMs: input.timeoutMs,
@@ -90,6 +93,7 @@ export async function redOnBase(
           }
         }
         return deps.checkRunner.run({
+          sandboxed: input.sandboxed === true,
           cwd: dir,
           commands: todo,
           timeoutMs: input.timeoutMs,

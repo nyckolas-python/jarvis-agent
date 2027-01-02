@@ -1,5 +1,5 @@
 import type { Provider } from '../domain/index.js';
-import { GetProviders } from './queries/get-providers.js';
+import { GetProviders, type ExecutorStates } from './queries/get-providers.js';
 import { HandleCodeHostChange } from './code-host/handle-code-host-change.js';
 import type { ModelProviders } from './ports/model-provider.js';
 import { RunReview } from './review/run-review.js';
@@ -145,6 +145,7 @@ export interface ApplicationPorts extends Omit<Notifiers, 'runs'> {
   readonly runner: AgentRunner;
   /** ADR-0038: the providers `container.ts` has adapters for. */
   readonly providerRegistry: readonly Provider[];
+  readonly executorState?: ExecutorStates;
   readonly profile: ProfileStore;
   /** Read side of the Config and Connections screens. */
   readonly configStatus: ConfigStatus;
@@ -476,7 +477,10 @@ export function createApplication(ports: ApplicationPorts): Application {
     }),
     getThreads: new GetThreads({ uow, repos: ports.repos }),
     getThread: new GetThread({ uow, repos: ports.repos }),
-    getProviders: new GetProviders({ providerRegistry: ports.providerRegistry }),
+    getProviders: new GetProviders({
+      providerRegistry: ports.providerRegistry,
+      ...(ports.executorState === undefined ? {} : { executorState: ports.executorState }),
+    }),
     getTasks: new GetTasks({ uow, runs: notifiers.runs }),
     getTask: new GetTask({ uow, runs: notifiers.runs, config, artifacts }),
     getArtifact: new GetArtifact({ uow, artifacts }),

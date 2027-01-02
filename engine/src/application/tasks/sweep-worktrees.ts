@@ -1,4 +1,4 @@
-import type { Task } from '../../domain/index.js';
+import { DEFAULT_PROVIDER, type Task } from '../../domain/index.js';
 import type { Clock } from '../ports/clock.js';
 import type { CodeHost } from '../ports/code-host.js';
 import type { WorktreeManager } from '../ports/worktree-manager.js';
@@ -54,7 +54,9 @@ export class SweepWorktrees {
 
   /** True when the worktree was removed. */
   private async sweep(task: Task): Promise<boolean> {
-    const found = await this.deps.worktrees.inspect(task.id, task.targetRepo);
+    const found = await this.deps.worktrees.inspect(task.id, task.targetRepo, {
+      sandboxed: task.provider !== DEFAULT_PROVIDER,
+    });
     if (found === null) return false;
     if (found.kind === 'dir') {
       if (found.entries.length > 0) {

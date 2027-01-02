@@ -1,3 +1,4 @@
+import { readFile, rm } from 'node:fs/promises';
 import { mergeSubscriptionLimits, repoSlug } from './domain/index.js';
 import type { ModelProviders } from './application/ports/model-provider.js';
 import { ClaudeModelProvider } from './infrastructure/claude/claude-model-provider.js';
@@ -21,6 +22,14 @@ import {
   type CodeHost,
   type ConfigStatus,
 } from './application/index.js';
+import type { AgentRunner } from './application/ports/agent-runner.js';
+import type { ExecutorStates } from './application/queries/get-providers.js';
+import { SandboxCheckRunner } from './infrastructure/checks/sandbox-check-runner.js';
+import { CodexRunner } from './infrastructure/codex/codex-runner.js';
+import { defaultAuthFile, hasLogin } from './infrastructure/codex/codex-sandbox.js';
+import type { ToolServer } from './infrastructure/codex/tool-bridge.js';
+import { buildSystemPrompt, jarvisServer } from './infrastructure/claude/run-files.js';
+import type { RunContext } from './infrastructure/claude/run-context.js';
 import { ShellCheckRunner } from './infrastructure/checks/shell-check-runner.js';
 import { GitBranchPublisher } from './infrastructure/git/git-branch-publisher.js';
 import { FileArtifactStore } from './infrastructure/artifacts/file-artifact-store.js';
@@ -304,7 +313,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       defaultRepo === null ? null : { owner: defaultRepo.owner, name: defaultRepo.repo },
   };
 
-  const runner = new ClaudeCliRunner({
+  const claudeRunner = new ClaudeCliRunner({
     binary: config.engine.claudeBinary,
     envSource: options.env,
     ...(options.runnerEnv === undefined ? {} : { extraEnv: options.runnerEnv }),
@@ -352,7 +361,65 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
         : logger.warn('process sandbox is unavailable', { reason: found.reason }),
     );
 
+  const codexRunner = new CodexRunner({
+    sandbox,
+    toolServer: (spec) =>
+      jarvisServer(
+        { mcpServer: MCP_SERVER, apiUrl },
+        spec.role,
+        spec.runToken,
+      ) as unknown as ToolServer,
+    paths: (spec) => {
+      const id = spec.taskId ?? spec.threadId;
+      // Outside everything codex can write: a link planted there would become a writable mount.
+      return {
+        artifactsDir: join(home.root, 'tasks', id),
+        sessionsDir: join(home.root, 'codex-sessions', id),
+      };
+    },
+    instructions: async (spec) => {
+      const rules = await buildSystemPrompt(
+        { agentDir: AGENT_DIR } as RunContext,
+        'worker',
+        spec.taskKind,
+      );
+      return `${rules}\n\n${await readFile(join(AGENT_DIR, 'prompts/codex.md'), 'utf8')}`;
+    },
+    skillDirs: [join(AGENT_DIR, 'skills')],
+    // A safety cap only: the task limit counts active time, this timer also counts waiting on cards.
+    timeoutMs: () => provider.current().limits.taskTimeoutMinutes * 8 * 60_000,
+    baseBranch: config.repo.baseBranch,
+    env: options.env,
+    redact,
+    now: () => new Date().toISOString(),
+  });
+  // One runner per executor; a spec without a provider is claude's.
+  const runner: AgentRunner = {
+    start: (spec, listener) =>
+      (spec.provider === 'codex' ? codexRunner : claudeRunner).start(spec, listener),
+  };
+
   const uow = new PgUnitOfWork(createDatabase(pool));
+  const executorState: ExecutorStates = async (name) => {
+    if (name !== 'codex') return {};
+    const found = await sandbox.availability();
+    if (!found.available) return { unavailable: `Sandbox is unavailable: ${found.reason}` };
+    if (!(await hasLogin(defaultAuthFile()))) return { unavailable: 'Codex is not logged in' };
+    // Codex has no reviewer subagent, so the engine's cross-review has to be its gate.
+    if (provider.current().review === undefined) {
+      return { unavailable: 'Needs the `review` section in the config' };
+    }
+    const limits = await uow.run((tx) => tx.providerLimits.get('codex'));
+    const now = new Date().toISOString();
+    const until = [limits?.fiveHour, limits?.sevenDay]
+      .flatMap((window) =>
+        window && window.utilization >= 1 && window.resetsAt > now ? [window.resetsAt] : [],
+      )
+      .sort()
+      .at(-1);
+    return until === undefined ? {} : { limitedUntil: until };
+  };
+
   const providers: ModelProviders = {
     claude: new ClaudeModelProvider({
       binary: config.engine.claudeBinary,
@@ -445,6 +512,14 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       }),
   });
 
+  const artifactStore = new FileArtifactStore(join(home.root, 'tasks'));
+  // Codex session files live beside the artifacts and go with them.
+  const removeArtifacts = artifactStore.remove.bind(artifactStore);
+  artifactStore.remove = async (taskId) => {
+    await rm(join(home.root, 'codex-sessions', taskId), { recursive: true, force: true });
+    await removeArtifacts(taskId);
+  };
+
   const app = createApplication({
     // The adapter wired above (`runner`) is what makes a provider an executor.
     providerRegistry: [
@@ -453,7 +528,13 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
         label: 'Claude',
         capabilities: ['review', 'execute', 'resume', 'approvals', 'limits'],
       },
+      {
+        name: 'codex',
+        label: 'Codex',
+        capabilities: ['review', 'execute', 'resume', 'approvals', 'limits'],
+      },
     ],
+    executorState,
     redact,
     uow,
     ids: new CryptoIdGenerator(),
@@ -477,13 +558,18 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
             },
           }),
     }),
-    artifacts: new FileArtifactStore(join(home.root, 'tasks')),
+    artifacts: artifactStore,
     attachments: new FileAttachmentStore(home.attachmentsDir),
     devServers,
     capabilities,
     ownerPlugin,
     codeHost: options.codeHost ?? codeHost,
-    checkRunner: new ShellCheckRunner({ env: options.env }),
+    checkRunner: new SandboxCheckRunner({
+      host: new ShellCheckRunner({ env: options.env }),
+      sandbox,
+      path: options.env['PATH'],
+      allowHosts: ['registry.npmjs.org'],
+    }),
     branchPublisher,
     hostConfigured: options.codeHost !== undefined || hasToken,
     repos: repoResolver,

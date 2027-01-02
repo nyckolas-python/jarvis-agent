@@ -13,6 +13,8 @@ export interface CheckRunSpec {
   readonly cwd: string;
   /** The frozen command list, run in order (ADR-0022). */
   readonly commands: readonly string[];
+  /** The code comes from a sandboxed executor: run it inside a sandbox, never on the host. */
+  readonly sandboxed?: boolean;
   /** Per command. */
   readonly timeoutMs: number;
   /** Aborting kills the running command's whole process group and stops the loop. */

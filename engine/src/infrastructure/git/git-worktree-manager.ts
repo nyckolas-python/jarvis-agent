@@ -14,6 +14,7 @@ import { RepoNotAllowedError } from './allowed-repo-resolver.js';
 import { cloneOnDemand, type CloneOnDemandOptions } from './clone-on-demand.js';
 import { GitError, runGit } from './run-git.js';
 import type { RepoRef } from '../github/remote.js';
+import { gitlinksOf, LIST_INDEX, populated } from './submodules.js';
 
 export interface GitWorktreeManagerOptions {
   readonly repoPath: string;
@@ -174,7 +175,11 @@ export class GitWorktreeManager implements WorktreeManager {
     await this.undo(worktree.path, worktree.branch, created, repoPath);
   }
 
-  async inspect(taskId: string, targetRepo: TargetRepo | null): Promise<WorktreeInspection | null> {
+  async inspect(
+    taskId: string,
+    targetRepo: TargetRepo | null,
+    options: { readonly sandboxed?: boolean } = {},
+  ): Promise<WorktreeInspection | null> {
     const path = this.pathOf(taskId);
     if (!existsSync(path)) return null;
     if (!existsSync(join(path, '.git'))) {
@@ -183,16 +188,26 @@ export class GitWorktreeManager implements WorktreeManager {
     }
     const head = (await runGit(['rev-parse', 'HEAD'], { cwd: path })).trim();
     // Untracked files are listed, ignored ones (dependencies, build output) are not.
-    const changes = (await runGit(['status', '--porcelain'], { cwd: path }))
+    // A sandboxed executor can write a submodule's config, so git stays out and the folder is read.
+    const sandboxed = options.sandboxed === true;
+    const unseen = sandboxed
+      ? await populated(path, gitlinksOf(await runGit([...LIST_INDEX], { cwd: path })))
+      : [];
+    const changes = (
+      await runGit(['status', '--porcelain', ...(sandboxed ? ['--ignore-submodules=all'] : [])], {
+        cwd: path,
+      })
+    )
       .split('\n')
       .filter((line) => line.length > 0)
       .map((line) => line.slice(3))
-      .filter((file) => file !== CHECK_DIR && !file.startsWith(`${CHECK_DIR}/`));
+      .filter((file) => file !== CHECK_DIR && !file.startsWith(`${CHECK_DIR}/`))
+      .concat(unseen);
     // Same remote as `resolveSourceRepo`: the configured one for the default repo, `origin` for a clone.
     const remote = targetRepo === null ? this.options.remote : 'origin';
     try {
       // --prune: a branch deleted on the remote since the last fetch no longer counts.
-      await runGit(['fetch', '--prune', remote], { cwd: path });
+      await runGit(['fetch', '--prune', '--no-recurse-submodules', remote], { cwd: path });
     } catch (error) {
       const remoteError = error instanceof Error ? error.message : String(error);
       return { kind: 'git', path, head, changes, onRemoteBranch: false, remoteError };

@@ -78,6 +78,30 @@ const openThread = (messages: MessageDto[], patch: Partial<ThreadDetailDto> = {}
   renderChat('/chat/th-1', { 'GET /api/threads/th-1': detail(messages, patch) });
 
 describe('new thread', () => {
+  it('shows why an executor cannot be picked and until when one is limited', async () => {
+    renderChat('/chat', {
+      'GET /api/providers': {
+        executors: [
+          {
+            name: 'claude',
+            label: 'Claude',
+            isDefault: true,
+            limitedUntil: '2027-01-26T19:30:00Z',
+          },
+          {
+            name: 'codex',
+            label: 'Codex',
+            isDefault: false,
+            unavailable: 'Codex is not logged in',
+          },
+        ],
+      },
+    });
+
+    expect(await screen.findByRole('option', { name: /Codex is not logged in/ })).toBeDisabled();
+    expect(screen.getByRole('option', { name: /Claude — limit until/ })).toBeEnabled();
+  });
+
   it('creates a thread from the first message and opens it', async () => {
     const user = userEvent.setup();
     const created = detail([], {

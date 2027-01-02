@@ -1,5 +1,6 @@
+import { constants } from 'node:fs';
 import { mkdirSync } from 'node:fs';
-import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ArtifactNameSchema, type ArtifactName } from '@jarvis/shared';
 import type {
@@ -31,6 +32,16 @@ function isInside(root: string, path: string): boolean {
 }
 
 /** SDD artifacts under `<tasksDir>/<taskId>/`; only the five known names are addressable. */
+/** Not through a link: a sandboxed executor can write here and point one anywhere on the host. */
+async function readPlain(file: string) {
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    return await Promise.all([handle.readFile('utf8'), handle.stat()]);
+  } finally {
+    await handle.close();
+  }
+}
+
 export class FileArtifactStore implements ArtifactStore {
   constructor(private readonly tasksDir: string) {}
 
@@ -50,7 +61,7 @@ export class FileArtifactStore implements ArtifactStore {
     const known = ArtifactNameSchema.parse(name);
     const file = join(this.dirFor(taskId), known);
     try {
-      const [content, info] = await Promise.all([readFile(file, 'utf8'), stat(file)]);
+      const [content, info] = await readPlain(file);
       return { name: known, exists: true, content, updatedAt: info.mtime.toISOString() };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
@@ -63,7 +74,7 @@ export class FileArtifactStore implements ArtifactStore {
   async readExplain(taskId: string): Promise<ExplainPage | null> {
     const file = join(this.dirFor(taskId), EXPLAIN_FILE);
     try {
-      const [html, info] = await Promise.all([readFile(file, 'utf8'), stat(file)]);
+      const [html, info] = await readPlain(file);
       return { html, updatedAt: info.mtime.toISOString() };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;

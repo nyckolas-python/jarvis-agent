@@ -12,11 +12,20 @@ const registry: readonly Provider[] = [
 const input = { title: 'Export button', description: 'Add an export button' };
 
 describe('executor provider', () => {
-  it('offers only providers with an execution adapter', () => {
+  it('offers only providers with an execution adapter', async () => {
     expect(executorsOf(registry).map((provider) => provider.name)).toEqual(['claude']);
-    expect(new GetProviders({ providerRegistry: registry }).execute()).toEqual({
+    expect(await new GetProviders({ providerRegistry: registry }).execute()).toEqual({
       executors: [{ name: 'claude', label: 'Claude', isDefault: true }],
     });
+  });
+
+  it('says why an executor cannot be picked', async () => {
+    const providers = new GetProviders({
+      providerRegistry: registry,
+      executorState: async () => ({ unavailable: 'Codex is not logged in' }),
+    });
+
+    expect((await providers.execute()).executors[0]?.unavailable).toBe('Codex is not logged in');
   });
 
   it('stores the choice on the thread of the message', async () => {
@@ -74,5 +83,18 @@ describe('executor provider', () => {
 
     expect(app.runner.forTask(taskId)?.spec.resumeSessionId).toBeUndefined();
     expect(sessions()).toHaveLength(2);
+  });
+
+  it('starts a codex task without claude settings and without a UI check', async () => {
+    const app = buildTestApp({ realRuns: true });
+    const thread = await app.seed.thread();
+    app.db.tables.threads.set(thread.id, { ...thread, provider: 'codex' });
+    const { taskId } = await app.createTask.execute(app.identity.dispatcher(thread.id), input);
+
+    const { spec } = app.runner.forTask(taskId)!;
+
+    expect(spec).toMatchObject({ provider: 'codex', model: '' });
+    expect(spec.maxBudgetUsd).toBeUndefined();
+    expect(spec.firstMessage).toContain('uiCheck: disabled: codex tasks are not UI-checked');
   });
 });

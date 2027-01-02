@@ -148,7 +148,9 @@ export class CreateTask {
         kind,
         pr,
         model: input.model ?? this.defaultModel(),
-        provider: thread.provider ?? DEFAULT_PROVIDER,
+        // A UI check needs the browser, which only the default executor has.
+        provider:
+          input.kind === 'ui_check' ? DEFAULT_PROVIDER : (thread.provider ?? DEFAULT_PROVIDER),
       });
       await this.deps.writer.update(tx, outbox, task, 'task_created', 'agent', {
         title: input.title,

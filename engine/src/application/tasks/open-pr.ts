@@ -12,6 +12,7 @@ import {
   type Task,
   type TaskEvent,
   repoSlug,
+  DEFAULT_PROVIDER,
 } from '../../domain/index.js';
 import { redOnBase } from './base-comparison.js';
 import { ForbiddenError } from '../errors.js';
@@ -62,6 +63,8 @@ interface Skipped {
 
 /** What a check looked like to the worker: the result plus nothing the engine keeps to itself. */
 export type CheckResultDto = CheckResult;
+
+const UI_NOT_CHECKED = 'UI check: not run, it is not available for this task.';
 
 export type OpenPrRefusal =
   | 'wrong_stage'
@@ -527,7 +530,9 @@ export class OpenPr {
     }
 
     const worktree = await worktreeFor(deps.worktrees, task);
-    const status = await deps.branchPublisher.status(task.id, baseOf(deps.config.current(), task));
+    const status = await deps.branchPublisher.status(task.id, baseOf(deps.config.current(), task), {
+      sandboxed: task.provider !== DEFAULT_PROVIDER,
+    });
     if (status.dirtyFiles.length > 0) {
       return {
         ok: false,
@@ -545,7 +550,11 @@ export class OpenPr {
           'There is no commit beyond the base branch yet: commit your work, then call open_pr.',
       };
     }
-    const missing = uiCheckMissing(task, journal, status, deps.config.current().ui);
+    // A sandboxed executor's task is not UI-checked; the run context says so and the PR repeats it.
+    const missing =
+      task.provider === DEFAULT_PROVIDER
+        ? uiCheckMissing(task, journal, status, deps.config.current().ui)
+        : null;
     if (missing !== null) return missing;
     const headSha = await deps.branchPublisher.headSha(task.id);
     const review = await reviewGate(deps, task, headSha);
@@ -604,7 +613,12 @@ export class OpenPr {
     }
 
     // The tree must still be what was checked. The pushed sha is the one that ran either way.
-    const after = await this.settled(task.id, headSha, baseOf(this.deps.config.current(), task));
+    const after = await this.settled(
+      task.id,
+      headSha,
+      baseOf(this.deps.config.current(), task),
+      task.provider !== DEFAULT_PROVIDER,
+    );
     if (after.refusal !== null) return after.refusal;
 
     let used = current.filter((e) => e.type === 'check_skipped').length;
@@ -639,9 +653,17 @@ export class OpenPr {
       skipped,
       status: after.status,
       input:
-        review === null || input.body === undefined
+        input.body === undefined
           ? input
-          : { ...input, body: `${input.body.trimEnd()}\n\n${review.section}` },
+          : {
+              ...input,
+              body: [
+                input.body.trimEnd(),
+                // Said by the engine, not left to the worker: these tasks skip the UI gate.
+                ...(task.provider === DEFAULT_PROVIDER ? [] : [UI_NOT_CHECKED]),
+                ...(review === null ? [] : [review.section]),
+              ].join('\n\n'),
+            },
     });
   }
 
@@ -864,6 +886,7 @@ export class OpenPr {
     const outcome = await deps.checkRunner
       .run({
         cwd: input.worktreePath,
+        sandboxed: task.provider !== DEFAULT_PROVIDER,
         commands,
         timeoutMs: limits.checkTimeoutMinutes * 60_000,
         signal,
@@ -900,6 +923,7 @@ export class OpenPr {
       outcome.unavailable === null && reds.length > 0
         ? await redOnBase(deps, {
             taskId: task.id,
+            sandboxed: task.provider !== DEFAULT_PROVIDER,
             base: baseOf(deps.config.current(), task),
             reds,
             timeoutMs: limits.checkTimeoutMinutes * 60_000,
@@ -1031,11 +1055,12 @@ export class OpenPr {
     taskId: string,
     headSha: string,
     base: string,
+    sandboxed: boolean,
   ): Promise<{ refusal: OpenPrResult | null; status: BranchStatus }> {
     const { branchPublisher } = this.deps;
     const [now, status] = await Promise.all([
       branchPublisher.headSha(taskId),
-      branchPublisher.status(taskId, base),
+      branchPublisher.status(taskId, base, { sandboxed }),
     ]);
     if (now !== headSha) {
       return {

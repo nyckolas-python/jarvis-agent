@@ -20,6 +20,8 @@ and is half-provisioned, and the laptop sleeps mid-task, so the always-on run is
 
 ## Done
 
+- **Codex executor, stage E6** (ADR-0039 amendment): tested against a fake `app-server` only; the first run
+  with a real model is still to be done. Chat attachments are not visible to codex.
 - **Agy reviewer, stage E5** (2026-12-28, ADR-0039 amendment): `agy` can fill a `review` slot; changes to
   instruction files need the owner's permission before a push. Open: the owner runs `agy:probe` (a real model
   request in the sandbox is not verified).
@@ -282,7 +284,7 @@ From a security review of the 2026-11-10/11 changes (three High, five Medium, th
 
 - **Provider sandbox (ADR-0039, stage E3).** The port, the `bwrap` adapter, the egress proxy, the credential-free
   repository copy and `sandbox:check` exist; the `codex` reviewer uses them. Next: the `agy` reviewer (E5),
-  then the executors (E6, E7).
+  then the `agy` executor (E7).
 - **Cross-review (ADR-0037).** Stage 1 (two `claude` reviewers, findings register, `open_pr` gate) is on
   `feat/agent-providers-cross-model-review`; not deployed, not tried against a real CLI run, and the SQL
   repository and migration are exercised only by CI. Next stages: the `codex` provider in a `bwrap` sandbox,
