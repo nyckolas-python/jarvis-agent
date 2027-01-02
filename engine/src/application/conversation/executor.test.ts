@@ -84,4 +84,17 @@ describe('executor provider', () => {
     expect(app.runner.forTask(taskId)?.spec.resumeSessionId).toBeUndefined();
     expect(sessions()).toHaveLength(2);
   });
+
+  it('starts a codex task without claude settings and without a UI check', async () => {
+    const app = buildTestApp({ realRuns: true });
+    const thread = await app.seed.thread();
+    app.db.tables.threads.set(thread.id, { ...thread, provider: 'codex' });
+    const { taskId } = await app.createTask.execute(app.identity.dispatcher(thread.id), input);
+
+    const { spec } = app.runner.forTask(taskId)!;
+
+    expect(spec).toMatchObject({ provider: 'codex', model: '' });
+    expect(spec.maxBudgetUsd).toBeUndefined();
+    expect(spec.firstMessage).toContain('uiCheck: disabled: codex tasks are not UI-checked');
+  });
 });
