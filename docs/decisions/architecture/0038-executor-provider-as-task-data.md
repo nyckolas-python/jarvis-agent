@@ -16,7 +16,10 @@ reviewers). The data model and the run port assumed one provider.
 - A thread stores the owner's choice; a task takes it at creation and keeps it. Without a choice it is
   `claude`. Sessions and worker runs record the task's provider; the dispatcher is `claude`.
 - A session is resumed only by the provider that made it.
-- Limits are stored per provider, quota group and window in `provider_limits`.
+- Limits are stored per provider, quota group and window in `provider_limits`. Groups: `subscription`
+  (claude, codex), `gemini` and `claude_gpt` (agy). Windows: `five_hour`, `seven_day`, `thirty_day`. The
+  overview serves every group; codex and agy are re-read, without a token renewal, when it is asked for and
+  they are older than 5 minutes.
 
 ## Consequences
 

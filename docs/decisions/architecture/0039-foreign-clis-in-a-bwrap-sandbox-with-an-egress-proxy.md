@@ -127,3 +127,9 @@ Weaker than `claude`, accepted by the owner:
 - No USD cap and no turn cap: the run timeout and the daily token budget are the limits.
 - No UI check; check commands run in the sandbox, so repositories that need Docker stay on `claude`.
 - The quota-exhausted path is tested against a fake only.
+
+## Amendment 2027-01-02: the agy usage report no longer blocks
+
+`agy usage` once reported an exhausted weekly quota while requests still passed (the cause could not be
+reproduced). The report is now only shown; a run or a review is recorded as out of quota when its own request
+fails and the report or the error text says so.

@@ -283,3 +283,6 @@ by hand), then with the old ones removed. See `drizzle/0014` and `0015`.
 - `agy usage` fails without `www.googleapis.com`, `agy acp` does not (`agy/agy-executor-sandbox.ts`).
 - agy can write its state folder, so a link left there would redirect the engine's token copy on the host:
   remove the path first and copy exclusively.
+
+- `agy acp` answers a prompt only when the turn ends, so the reply cannot tell whether the prompt was taken:
+  treat the first `session/update` of activity as the receipt (`agy-runner.ts`, `held`).
