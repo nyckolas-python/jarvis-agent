@@ -59,8 +59,11 @@ export interface RunListener {
 }
 
 export interface RunHandle {
-  /** Write an owner message to the live process. */
-  send(text: string): void;
+  /**
+   * Write an owner message to the live process. `false`: the run is ending and did not take it, so
+   * it stays queued for the next one.
+   */
+  send(text: string): boolean | void;
   /** Ask the process to end; the listener then receives `exit({ type: 'stopped' })`. */
   stop(): Promise<void>;
 }

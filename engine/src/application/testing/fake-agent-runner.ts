@@ -20,8 +20,13 @@ export class FakeProcess implements RunHandle {
     private readonly listener: RunListener,
   ) {}
 
-  send(text: string): void {
+  /** Set to `true` to play a run that is ending and takes no more input. */
+  closing = false;
+
+  send(text: string): boolean {
+    if (this.closing) return false;
     this.sent.push(text);
+    return true;
   }
 
   /** Like the real adapter: stopping ends the process with a `stopped` outcome. */

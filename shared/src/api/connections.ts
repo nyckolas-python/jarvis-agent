@@ -3,6 +3,8 @@ import { IsoDateSchema } from '../common.js';
 
 export const ConnectionIdSchema = z.enum([
   'claude',
+  'codex',
+  'agy',
   'github',
   'notion',
   'google_docs',

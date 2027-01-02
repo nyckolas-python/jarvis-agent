@@ -93,20 +93,28 @@ describe('Shell', () => {
   it("shows the subscription's limits first once a run has reported them", async () => {
     routes({
       'GET /api/overview': overview({
-        subscription: {
-          fiveHour: {
-            utilization: 0.45,
-            resetsAt: '2999-01-01T18:30:00.000Z',
-            status: 'allowed',
+        limits: [
+          {
+            provider: 'claude',
+            group: 'subscription',
+            state: 'ok',
+            reason: null,
+            observedAt: '2026-10-26T12:00:00.000Z',
+            windows: [
+              {
+                window: 'five_hour',
+                utilization: 0.45,
+                resetsAt: '2999-01-01T18:30:00.000Z',
+                observedAt: null,
+              },
+            ],
           },
-          sevenDay: null,
-          observedAt: '2026-10-26T12:00:00.000Z',
-        },
+        ],
       }),
     });
     renderApp({ route: '/tasks' });
     expect(await screen.findByText('5h 45%')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /5h 45%/ })).toHaveAttribute('href', '/usage');
+    expect(screen.getByText('5h 45%').closest('a')).toHaveAttribute('href', '/usage');
     expect(screen.queryByText(/tokens today/)).not.toBeInTheDocument();
   });
 

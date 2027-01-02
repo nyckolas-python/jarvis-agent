@@ -2,8 +2,13 @@ import { copyFile, mkdtemp, rename, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProcessSandbox, SandboxMount } from '../../application/ports/process-sandbox.js';
-import type { SubscriptionLimits, SubscriptionWindow } from '../../domain/index.js';
+import {
+  quotaGroup,
+  type SubscriptionLimits,
+  type SubscriptionWindow,
+} from '../../domain/index.js';
 import { scrub } from '../sandbox/scrub.js';
+import { sandboxedVersion, type VersionReply } from '../sandbox/version.js';
 import {
   AGY_COMMAND,
   AGY_ENV,
@@ -49,9 +54,11 @@ export function lastObject(stdout: string): Record<string, unknown> | null {
 }
 
 /** Gemini models share one quota, Claude and GPT models another. */
-const isOtherGroup = (name: string): boolean => /claude|gpt/i.test(name);
-export const sameQuotaGroup = (a: string, b: string): boolean =>
-  isOtherGroup(a) === isOtherGroup(b);
+const isOtherGroup = (name: string): boolean => quotaGroup('agy', name) === 'claude_gpt';
+
+/** Every quota group one `agy usage` answer names. */
+export const readAllLimits = (result: unknown, observedAt: string): SubscriptionLimits[] =>
+  ['gemini', 'claude'].flatMap((model) => readLimits(result, model, observedAt)?.limits ?? []);
 
 /** What `agy usage` answered for the group of `model`; null when it carries no window. */
 export function readLimits(
@@ -92,7 +99,7 @@ export function readLimits(
   if (fiveHour === null && sevenDay === null && !exhausted) return null;
   const resetsAt = resets.sort().at(-1);
   return {
-    limits: { fiveHour, sevenDay, observedAt },
+    limits: { fiveHour, sevenDay, observedAt, group: quotaGroup('agy', model ?? '') },
     exhausted,
     ...(resetsAt === undefined ? {} : { resetsAt }),
   };
@@ -109,6 +116,10 @@ export class AgyAccount {
     private readonly sandbox: ProcessSandbox,
     private readonly login: AgyLogin,
   ) {}
+
+  version(signal?: AbortSignal): Promise<VersionReply> {
+    return sandboxedVersion(this.sandbox, AGY_COMMAND, AGY_ENV, signal);
+  }
 
   usage(signal?: AbortSignal): Promise<UsageReply> {
     return this.call(loginMounts(this.login), signal);

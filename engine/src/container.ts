@@ -1,8 +1,23 @@
 import { readFile, rm } from 'node:fs/promises';
-import { mergeSubscriptionLimits, repoSlug } from './domain/index.js';
+import {
+  mergeSubscriptionLimits,
+  quotaGroup,
+  repoSlug,
+  type SubscriptionLimits,
+} from './domain/index.js';
+import { LimitsPoller } from './application/queries/provider-limits.js';
+import {
+  CodexAccount,
+  readLimits as readCodexLimits,
+} from './infrastructure/codex/codex-account.js';
+import {
+  AgyAccount,
+  isLoginError as isAgyLoginError,
+  readAllLimits,
+} from './infrastructure/agy/agy-account.js';
+import { hasLogin as hasAgyLogin } from './infrastructure/agy/agy-sandbox.js';
 import type { ModelProviders } from './application/ports/model-provider.js';
 import { ClaudeModelProvider } from './infrastructure/claude/claude-model-provider.js';
-import { AgyAccount, sameQuotaGroup } from './infrastructure/agy/agy-account.js';
 import { agyAvailability } from './infrastructure/agy/agy-executor-sandbox.js';
 import { watchAgyLogin } from './infrastructure/agy/agy-login-watch.js';
 import { AgyModelProvider } from './infrastructure/agy/agy-model-provider.js';
@@ -451,9 +466,10 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     if (provider.current().review === undefined) {
       return { unavailable: 'Needs the `review` section in the config' };
     }
-    const limits = await uow.run((tx) => tx.providerLimits.get(name));
+    const group = quotaGroup(name, provider.current().agy.model);
+    const limits = await uow.run((tx) => tx.providerLimits.get(name, group));
     const now = new Date().toISOString();
-    const until = [limits?.fiveHour, limits?.sevenDay]
+    const until = [limits?.fiveHour, limits?.sevenDay, limits?.thirtyDay]
       .flatMap((window) =>
         window && window.utilization >= 1 && window.resetsAt > now ? [window.resetsAt] : [],
       )
@@ -484,11 +500,9 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       sandbox,
       saveLimits: (limits) =>
         uow.run(async (tx) => {
-          const stored = await tx.providerLimits.get('agy');
+          const stored = await tx.providerLimits.get('agy', limits.group);
           await tx.providerLimits.save('agy', mergeSubscriptionLimits(stored, limits));
         }),
-      // One row of limits, and the picker reads it for the executor: keep its model's group.
-      countsFor: (model) => sameQuotaGroup(model ?? '', provider.current().agy.model),
       redact,
       now: () => new Date().toISOString(),
     }),
@@ -505,7 +519,68 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
   });
 
   const clock = new SystemClock();
+  const now = () => new Date().toISOString();
+  const sandboxed = async (): Promise<string | null> => {
+    const found = await sandbox.availability();
+    return found.available ? null : `Sandbox is unavailable: ${found.reason}`;
+  };
+  const save = (name: 'codex' | 'agy', limits: SubscriptionLimits) =>
+    uow.run(async (tx) => {
+      const stored = await tx.providerLimits.get(name, limits.group);
+      await tx.providerLimits.save(name, mergeSubscriptionLimits(stored, limits));
+    });
+  const poller = new LimitsPoller({
+    clock,
+    claude: () => {
+      const last = connections.last('claude');
+      return last?.status === 'failed' ? last.summary : null;
+    },
+    changed: () => void hub.publish({ type: 'overview' }),
+    sources: {
+      codex: {
+        unavailable: async () =>
+          (await sandboxed()) ??
+          ((await hasLogin(defaultAuthFile())) ? null : 'Codex is not logged in'),
+        refresh: async () => {
+          const reply = await new CodexAccount(sandbox, defaultAuthFile()).limits();
+          const found = reply.status === 'ok' ? readCodexLimits(reply.result, now()) : null;
+          if (found === null) throw new Error('codex gave no limits');
+          await save('codex', found.limits);
+        },
+      },
+      agy: {
+        unavailable: async () => {
+          if (agy.dead()) return 'agy login has expired';
+          const found = await agyAvailability(sandbox, agyLogin);
+          return found.available ? null : found.reason;
+        },
+        refresh: async () => {
+          const reply = await agyAccount.usage();
+          const found = reply.status === 'ok' ? readAllLimits(reply.result, now()) : [];
+          if (found.length === 0) throw new Error('agy gave no limits');
+          for (const limits of found) await save('agy', limits);
+        },
+      },
+    },
+  });
   const connections = createConnectionChecks({
+    codex: {
+      unavailable: sandboxed,
+      hasLogin: () => hasLogin(defaultAuthFile()),
+      version: (signal) => new CodexAccount(sandbox, defaultAuthFile()).version(signal),
+      account: (signal) => new CodexAccount(sandbox, defaultAuthFile()).account(signal),
+    },
+    agy: {
+      unavailable: sandboxed,
+      hasLogin: () => hasAgyLogin(agyLogin),
+      version: (signal) => agyAccount.version(signal),
+      usage: async (signal) => {
+        const reply = await agyAccount.usage(signal);
+        return reply.status === 'ok'
+          ? { status: 'ok' }
+          : { status: 'error', expired: isAgyLoginError(reply) };
+      },
+    },
     config: provider,
     env: options.env,
     github,
@@ -586,6 +661,7 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
       },
     ],
     executorState,
+    limitsPoller: poller,
     executorLoginExpired: (name) => name === 'agy' && agy.expired(),
     redact,
     uow,

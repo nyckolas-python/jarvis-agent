@@ -6,6 +6,9 @@
   margin-inline: calc(var(--space-2) * -1);
   color: var(--color-text-2);
   text-decoration: none;
+  /* Four quotas must not push the thread list off a short screen. */
+  max-height: 40vh;
+  overflow-y: auto;
   border-radius: var(--radius-control);
   transition: background-color var(--duration-base) var(--ease-out);
 }
@@ -15,10 +18,29 @@
   background: var(--surface-hover);
 }
 
+.quota,
 .row {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+.quota {
+  flex-shrink: 0;
+}
+
+.title,
+.note {
+  font-size: var(--font-size-xs);
+}
+
+.title {
+  font-weight: 600;
+}
+
+.note {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 
 .text {

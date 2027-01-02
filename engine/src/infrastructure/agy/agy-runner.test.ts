@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RunEventBody, RunSpec } from '../../application/ports/agent-runner.js';
 import type { SandboxExit, SandboxRequest } from '../../application/ports/process-sandbox.js';
 import type { RunOutcome, SubscriptionLimits } from '../../domain/index.js';
-import { AgyRunner } from './agy-runner.js';
+import { AgyRunner, REPEATED } from './agy-runner.js';
 
 interface Message {
   id?: number | string;
@@ -138,7 +138,7 @@ describe('AgyRunner', () => {
     turn: (fake: Fake, text: string, request: SandboxRequest) => Promise<Message | void>,
     spec: Partial<RunSpec> = {},
     setup: { left?: number; prepare?: (fake: Fake) => void; onUsage?: () => void } = {},
-    started: (handle: { send(text: string): void }) => void = () => {},
+    started: (handle: { send(text: string): unknown }) => void = () => {},
   ) {
     let request: SandboxRequest | undefined;
     const fake: Fake = fakeAgy((f, text) => turn(f, text, request!));
@@ -250,7 +250,7 @@ describe('AgyRunner', () => {
   });
 
   it('resumes the session and takes owner messages as the next prompt', async () => {
-    let handle: { send(text: string): void } | undefined;
+    let handle: { send(text: string): unknown } | undefined;
     const got = await run(
       async (_fake, text) => {
         if (text === 'do it') handle!.send('also this');
@@ -264,7 +264,7 @@ describe('AgyRunner', () => {
   });
 
   it('does not lose a message written while the usage is read after the last turn', async () => {
-    let handle: { send(text: string): void } | undefined;
+    let handle: { send(text: string): unknown } | undefined;
     let reads = 0;
     const got = await run(
       async () => {},
@@ -276,9 +276,60 @@ describe('AgyRunner', () => {
   });
 
   it('keeps the input of a run that had no quota for the next run', async () => {
-    await run(async () => {}, {}, { left: 0 });
+    await run(async () => ({ error: { code: -32603, message: 'quota' } }), {}, { left: 0 });
     const got = await run(async () => {}, { firstMessage: 'go on' });
     expect(got.prompts[0]).toMatch(/do it[\s\S]*go on$/);
+  });
+
+  const broken = { error: { code: -32603, message: 'boom' } };
+
+  it('keeps a mid-run message whose prompt failed and labels the resend', async () => {
+    let handle: { send(text: string): unknown } | undefined;
+    await run(
+      async (_fake, text) => {
+        if (text !== 'also this') return void handle!.send('also this');
+        return broken;
+      },
+      {},
+      {},
+      (h) => (handle = h),
+    );
+    const got = await run(async () => {}, { firstMessage: 'go on', resumeSessionId: 'old' });
+    expect(got.prompts[0]).toBe(`${REPEATED}\nalso this\n\ngo on`);
+  });
+
+  it('does not resend the first message once agy showed activity', async () => {
+    await run(async (fake) => {
+      fake.update({ sessionUpdate: 'agent_thought_chunk', content: { text: 'hm' } });
+      return broken;
+    });
+    const got = await run(async () => {}, { firstMessage: 'go on', resumeSessionId: 'old' });
+    expect(got.prompts).toEqual(['go on']);
+  });
+
+  it('keeps the unsent file current while the run works', async () => {
+    const file = () => readFile(join(root, 'state.unsent'), 'utf8').catch(() => '');
+    const seen: string[] = [];
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+    await run(async (fake) => {
+      await settle();
+      seen.push(await file());
+      fake.update({ sessionUpdate: 'agent_thought_chunk', content: { text: 'hm' } });
+      await settle();
+      seen.push(await file());
+    });
+    expect(seen).toEqual(['do it\n', '']);
+  });
+
+  it('takes no message once the run is ending', async () => {
+    let handle: { send(text: string): unknown } | undefined;
+    await run(
+      async () => {},
+      {},
+      {},
+      (h) => (handle = h),
+    );
+    expect(handle!.send('late')).toBe(false);
   });
 
   it('starts over when the session is gone', async () => {
@@ -338,13 +389,18 @@ describe('AgyRunner', () => {
     expect(got.commits).toMatchObject([{ cwd, taskId: 'T-1', message: 'feat: x' }]);
   });
 
-  it('does not start on an exhausted quota and names the reset time', async () => {
+  it('sends the request although the usage report says the quota is used up', async () => {
     const got = await run(async () => {}, {}, { left: 0 });
+    expect(got.prompts).toHaveLength(1);
+    expect(got.outcome).toMatchObject({ type: 'result', subtype: 'success' });
+  });
+
+  it('names the reset time when the request fails and the quota is used up', async () => {
+    const got = await run(async () => ({ error: { code: -1, message: 'no' } }), {}, { left: 0 });
     expect(got.outcome).toEqual({
       type: 'rate_limited',
       message: 'agy usage limit reached; resets at 2027-01-02T05:00:00.000Z',
     });
-    expect(got.request).toBeUndefined();
   });
 
   it('reads a quota error of a turn as a reached limit', async () => {

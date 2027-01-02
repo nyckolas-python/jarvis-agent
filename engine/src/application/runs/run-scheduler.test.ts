@@ -505,6 +505,24 @@ describe('RunScheduler start failures', () => {
     expect(a.task(taskId).stage).toBe('Context');
   });
 
+  it('keeps a message an ending run did not take and starts the next run with it', async () => {
+    const a = app();
+    const { task } = await a.seed.task({ stage: 'Context' });
+    await a.scheduler.requestWorkerRun(task.id);
+    const first = a.runner.forTask(task.id)!;
+    first.closing = true;
+
+    await a.postOwnerMessage.execute({ threadId: task.threadId, text: 'one last thing' });
+    const owner = () => a.messagesOf(task.threadId).find((m) => m.kind === 'owner');
+    expect(owner()).toMatchObject({ body: { delivery: 'queued' } });
+
+    await first.succeed();
+
+    const next = a.runner.forTask(task.id)!;
+    expect(next).not.toBe(first);
+    expect(next.spec.firstMessage).toContain('one last thing');
+  });
+
   it('hands a message queued for the worker to the dispatcher when the worker cannot start', async () => {
     const a = app();
     a.worktrees.failNext(noClone());
@@ -629,7 +647,7 @@ describe('RunScheduler auto-continue', () => {
     it('waits for the window to reset, says when, then continues by itself', async () => {
       const { a, thread, taskId } = await setup();
       const resetsAt = new Date(Date.parse(a.clock.now()) + 60 * 60_000).toISOString();
-      a.db.tables.providerLimits.set('claude', {
+      a.db.tables.providerLimits.set('claude:subscription', {
         fiveHour: { utilization: 1, resetsAt, status: 'rejected' },
         sevenDay: null,
         observedAt: a.clock.now(),
@@ -645,11 +663,12 @@ describe('RunScheduler auto-continue', () => {
         ),
       ).toBe(true);
 
-      a.clock.advanceMinutes(30);
+      // Past the 30-minute fallback: only the stored reset time keeps the run waiting.
+      a.clock.advanceMinutes(45);
       await a.scheduler.resumeQueued();
       expect(a.runner.live).toEqual([]);
 
-      a.clock.advanceMinutes(33);
+      a.clock.advanceMinutes(18);
       await a.scheduler.resumeQueued();
       expect(a.runner.live.map((p) => p.spec.taskId)).toEqual([taskId]);
       expect(await a.scheduler.isQueued(taskId)).toBe(false);

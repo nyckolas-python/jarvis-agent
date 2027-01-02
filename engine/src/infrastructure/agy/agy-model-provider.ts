@@ -12,7 +12,14 @@ import type { ProcessSandbox } from '../../application/ports/process-sandbox.js'
 import type { SubscriptionLimits } from '../../domain/index.js';
 import { scrub, scrubDeep } from '../sandbox/scrub.js';
 import { copyWorkspace } from '../sandbox/workspace-copy.js';
-import { AgyAccount, isLoginError, lastObject, readLimits } from './agy-account.js';
+import {
+  AgyAccount,
+  isLoginError,
+  lastObject,
+  readAllLimits,
+  readLimits,
+  type AgyLimits,
+} from './agy-account.js';
 import {
   AGY_COMMAND,
   AGY_ENV,
@@ -116,8 +123,6 @@ export function readAnswer(stdout: string, stderr: string): ModelResult {
 export interface AgyModelProviderOptions {
   readonly sandbox: ProcessSandbox;
   readonly saveLimits: (limits: SubscriptionLimits) => Promise<void>;
-  /** Whether the quota group of a model is the one stored; the other group's numbers are not saved. */
-  readonly countsFor?: (model: string | undefined) => boolean;
   readonly redact: (text: string) => string;
   readonly now: () => string;
   readonly login?: AgyLogin;
@@ -133,11 +138,8 @@ export class AgyModelProvider implements ModelProvider {
     this.account = new AgyAccount(options.sandbox, this.login);
   }
 
-  /**
-   * Costs no tokens; `model` picks the quota group. Limits that cannot be read block nothing: the
-   * run itself then tells.
-   */
-  async checkQuota(signal?: AbortSignal, model?: string): Promise<ProviderBlock | null> {
+  /** Costs no tokens. Only a dead login blocks: the run itself tells whether the quota is used up. */
+  async checkQuota(signal?: AbortSignal): Promise<ProviderBlock | null> {
     const loggedOut: ProviderBlock = { status: 'not_logged_in', detail: NOT_LOGGED_IN };
     if (!(await hasLogin(this.login))) return loggedOut;
     let reply = await this.account.usage(signal);
@@ -147,18 +149,12 @@ export class AgyModelProvider implements ModelProvider {
       if (isLoginError(reply)) return loggedOut;
     }
     if (reply.status !== 'ok') return null;
-    const found = readLimits(reply.result, model, this.options.now());
-    if (found === null) return null;
     // Keeping the numbers is a convenience: it must not fail a review.
-    if (this.options.countsFor?.(model) !== false) {
-      await this.options.saveLimits(found.limits).catch(() => {});
+    for (const limits of readAllLimits(reply.result, this.options.now())) {
+      await this.options.saveLimits(limits).catch(() => {});
     }
-    if (!found.exhausted) return null;
-    return {
-      status: 'quota',
-      detail: 'the agy usage limit is used up',
-      ...(found.resetsAt === undefined ? {} : { resetsAt: found.resetsAt }),
-    };
+    // "Used up" in the report blocks nothing: it has said so while requests still passed.
+    return null;
   }
 
   async run(request: ModelRequest): Promise<ModelResult> {
@@ -171,7 +167,25 @@ export class AgyModelProvider implements ModelProvider {
     }
     if (result.status === 'not_logged_in') return { ...result, detail: NOT_LOGGED_IN };
     if (result.status === 'ok') return result;
+    if (result.status === 'unavailable' || result.status === 'quota') {
+      const found = await this.exhaustedLimits(request);
+      if (found !== null) {
+        result = {
+          ...result,
+          status: 'quota',
+          ...(found.resetsAt === undefined ? {} : { resetsAt: found.resetsAt }),
+        };
+      }
+    }
     return { ...result, detail: this.options.redact(result.detail) };
+  }
+
+  /** Asked only after a failed request: does the report explain the failure? */
+  private async exhaustedLimits(request: ModelRequest): Promise<AgyLimits | null> {
+    const reply = await this.account.usage(request.signal).catch(() => null);
+    if (reply?.status !== 'ok') return null;
+    const found = readLimits(reply.result, request.model, this.options.now());
+    return found?.exhausted === true ? found : null;
   }
 
   private async print(request: ModelRequest): Promise<ModelResult> {

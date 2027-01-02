@@ -280,6 +280,12 @@ by hand), then with the old ones removed. See `drizzle/0014` and `0015`.
 - `agy` 1.6.4 with `toolPermission: "strict"` asks permission even for `read_file` and MCP calls (as
   `call_mcp_tool` with `{ServerName, ToolName, Arguments}`); `.agents/hooks.json` in the working folder runs
   commands without asking (`agy/agy-policy.ts`).
+- A foreign CLI never runs on the host, `--version` included (ADR-0039): use `sandboxedVersion`
+  (`sandbox/version.ts`). The forwarder exits 127 when the command is not in the sandbox, and `codex`
+  prints a PATH-alias warning under `/tmp` but still answers.
 - `agy usage` fails without `www.googleapis.com`, `agy acp` does not (`agy/agy-executor-sandbox.ts`).
 - agy can write its state folder, so a link left there would redirect the engine's token copy on the host:
   remove the path first and copy exclusively.
+
+- `agy acp` answers a prompt only when the turn ends, so the reply cannot tell whether the prompt was taken:
+  treat the first `session/update` of activity as the receipt (`agy-runner.ts`, `held`).

@@ -15,6 +15,15 @@ unless they change how people work.
 
 ## 2027-01-02
 
+- **Added:** the sidebar shows the limits of `claude`, `codex` (30 days) and both `agy` model groups. A
+  window nothing current is known about reads "unknown" with the last observation, never 0%. `codex` and
+  `agy` limits are read again, without tokens, when the UI asks and they are older than 5 minutes.
+- **Added:** /connections has Codex CLI and Antigravity CLI cards (version, login, and what the CLI
+  reports about it). Their `--version` runs in the sandbox (ADR-0039), with no login file and no host.
+- **Changed:** an `agy usage` report of a used up quota no longer stops a run or a review; only a refused
+  request does.
+- **Fixed:** `agy` no longer loses an owner message sent during or at the end of a run, and labels what it
+  has to send again.
 - **Added:** `agy` (Antigravity CLI 1.6.4) can execute a task: pick it in the composer. The model is
   `agy.model` in the config (default `gemini-4-carbon-medium`). It has the same limits as the `codex`
   executor (sandbox, no UI check, no spending cap, needs `review`), and its permission gate relies on the

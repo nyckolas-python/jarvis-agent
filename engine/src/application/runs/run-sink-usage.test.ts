@@ -58,7 +58,8 @@ describe('subscription limits', () => {
 
   it('stores the latest snapshot and the overview returns it', async () => {
     const a = buildTestApp({ realRuns: true });
-    expect((await a.getOverview.execute()).subscription).toBeNull();
+    const claude = async () => OverviewDtoSchema.parse(await a.getOverview.execute()).limits?.[0];
+    expect((await claude())?.windows.map((w) => w.utilization)).toEqual([null, null]);
     const { taskId } = await createTaskInNewThread(a);
     const process = a.runner.forTask(taskId);
 
@@ -73,11 +74,14 @@ describe('subscription limits', () => {
       observedAt: '2026-12-01T10:05:00.000Z',
     });
 
-    const overview = OverviewDtoSchema.parse(await a.getOverview.execute());
-    expect(overview.subscription).toEqual({
-      fiveHour: window(0.45, '2026-12-02T02:30:00.000Z'),
-      sevenDay: window(0.1, '2026-12-06T13:00:00.000Z'),
+    expect(await claude()).toMatchObject({
+      provider: 'claude',
+      state: 'ok',
       observedAt: '2026-12-01T10:05:00.000Z',
+      windows: [
+        { window: 'five_hour', utilization: 0.45, resetsAt: '2026-12-02T02:30:00.000Z' },
+        { window: 'seven_day', utilization: 0.1, resetsAt: '2026-12-06T13:00:00.000Z' },
+      ],
     });
   });
 });

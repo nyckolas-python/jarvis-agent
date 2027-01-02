@@ -117,9 +117,9 @@ export function Sidebar({
       </div>
       <footer className={styles.footer}>
         {overview.data && !collapsed ? (
-          overview.data.subscription || overview.data.plan ? (
+          overview.data.limits ? (
             <SubscriptionMeter
-              subscription={overview.data.subscription ?? null}
+              limits={overview.data.limits}
               plan={overview.data.plan ?? null}
               usage={overview.data.usage}
             />

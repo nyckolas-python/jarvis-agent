@@ -7,6 +7,12 @@ import type { EnvSource } from '../config/index.js';
 import type { ConnectionChecker } from '../github/index.js';
 import { billingVarsIn, claudeCliProbe } from './claude-cli-probe.js';
 import { connectorProbe, fixedProbe } from './connector-probe.js';
+import {
+  agyCliProbe,
+  codexCliProbe,
+  type AgyLoginCheck,
+  type CodexLogin,
+} from './executor-cli-probes.js';
 import { execFileWith, type Exec } from './exec.js';
 import { githubProbe } from './github-probe.js';
 import { detail } from './probe.js';
@@ -18,6 +24,9 @@ export interface ConnectionChecksOptions {
   /** The GitHub code host; null when `GITHUB_TOKEN` is not set. */
   readonly github: ConnectionChecker | null;
   readonly clock: Clock;
+  /** Left out in tests: the executor cards then read as not configured. */
+  readonly codex?: CodexLogin;
+  readonly agy?: AgyLoginCheck;
   readonly exec?: Exec;
   readonly timeoutMs?: number;
 }
@@ -50,6 +59,12 @@ export function createConnectionChecks(options: ConnectionChecksOptions): Connec
         env,
         clock: options.clock,
       }),
+      codex: options.codex
+        ? codexCliProbe(options.codex)
+        : fixedProbe('not_configured', 'Codex is not set up.'),
+      agy: options.agy
+        ? agyCliProbe(options.agy)
+        : fixedProbe('not_configured', 'Antigravity is not set up.'),
       github: githubProbe(options.github),
       notion: connectorProbe(() => {
         const root = config.current().connectors.notionRoot;

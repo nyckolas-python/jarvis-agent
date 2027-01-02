@@ -22,7 +22,7 @@ and is half-provisioned, and the laptop sleeps mid-task, so the always-on run is
 
 - **Agy executor, stage E7** (ADR-0039 amendment): `agy` 1.6.4 runs a task over ACP in the sandbox. A file
   edit and an engine tool call were tried with a real model; an exhausted quota was not. Chat attachments are
-  not visible to it. Next: E8 (limits of every provider in the UI).
+  not visible to it. E8 (limits of every provider in the UI) is in review.
 - **Codex executor, stage E6** (ADR-0039 amendment): tested against a fake `app-server` only; the first run
   with a real model is still to be done. Chat attachments are not visible to codex.
 - **Agy reviewer, stage E5** (2026-12-28, ADR-0039 amendment): `agy` can fill a `review` slot; changes to
