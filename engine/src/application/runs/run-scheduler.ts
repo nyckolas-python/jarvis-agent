@@ -242,7 +242,10 @@ export class RunScheduler implements RunCoordinator {
       const { handle } = live;
       await transact(this.tx(), async (tx, outbox) => {
         for (const message of await tx.messages.queuedWorkerInput(taskId)) {
-          handle.send(await ownerInputText(message, this.deps.attachments));
+          if (handle.send(await ownerInputText(message, this.deps.attachments)) === false) {
+            this.afterExit.add(taskId);
+            break;
+          }
           await this.deps.messages.replace(tx, outbox, {
             ...message,
             body: { ...message.body, delivery: 'delivered' },
