@@ -18,7 +18,8 @@ export class ArchiveThread {
 
   async execute(input: { readonly threadId: string; readonly archived: boolean }): Promise<void> {
     await transact(this.deps, async (tx, outbox) => {
-      const thread = await tx.threads.get(input.threadId);
+      // Locked: the whole row is saved below, so an unlocked read could undo an executor choice.
+      const thread = await tx.threads.lock(input.threadId);
       if (thread === null) throw new NotFoundError('thread', input.threadId);
       const changed = input.archived
         ? archiveThread(thread, this.deps.clock.now())

@@ -25,7 +25,8 @@ export class ThreadMessages {
   constructor(private readonly deps: { readonly ids: IdGenerator; readonly clock: Clock }) {}
 
   async post(tx: Repositories, outbox: Outbox, input: NewMessage): Promise<Message> {
-    const thread = await tx.threads.get(input.threadId);
+    // Locked: the whole row is saved below, so an unlocked read could undo an executor choice.
+    const thread = await tx.threads.lock(input.threadId);
     if (thread === null) throw new NotFoundError('thread', input.threadId);
     const at = this.deps.clock.now();
     const message: Message = {
