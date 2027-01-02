@@ -285,6 +285,22 @@ describe('RunScheduler expired claude login', () => {
     loginExpired: true,
   } as const;
 
+  it.each(['codex', 'agy'] as const)('still starts a %s task', async (provider) => {
+    const a = app();
+    a.connections.cached.set('claude', expired);
+    const thread = await a.seed.thread();
+    a.db.tables.threads.set(thread.id, { ...thread, provider });
+
+    const created = await a.createTask.execute(a.identity.dispatcher(thread.id), {
+      title: 'Add endpoint',
+      description: 'Add a health endpoint.',
+    });
+    await a.scheduler.requestWorkerRun(created.taskId);
+
+    expect(a.runner.live.map((p) => p.spec.provider)).toEqual([provider]);
+    expect(systemTexts(a, thread.id).join()).not.toContain('login has expired');
+  });
+
   it('starts nothing, keeps the work queued and tells the thread once', async () => {
     const a = app();
     a.connections.cached.set('claude', expired);

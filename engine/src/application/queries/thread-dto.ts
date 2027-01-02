@@ -20,6 +20,7 @@ export function toThreadDto(
     working: task !== null && working.has(task.id),
     held: task?.held ?? false,
     model: task?.model ?? null,
+    ...(task === null ? {} : { taskProvider: task.provider }),
     provider:
       task !== null && isActive(task) ? task.provider : (thread.provider ?? DEFAULT_PROVIDER),
     prNumber: task?.pr?.number ?? null,

@@ -183,6 +183,8 @@ export const ThreadDtoSchema = z.object({
   model: TaskModelSchema.nullable(),
   /** The executor: the active task's, else the owner's choice for the next task of the thread. */
   provider: ProviderNameSchema,
+  /** The executor of the thread's task, finished or not; absent when the thread has no task. */
+  taskProvider: ProviderNameSchema.optional(),
   prNumber: z.number().int().nullable(),
   prUrl: z.url().nullable(),
   /** The task's target repo as `owner/name` (the configured default when none is set); null without a task or a known repo. */
