@@ -1,6 +1,6 @@
 import { JarvisConfigSchema } from '@jarvis/shared';
 import type { TaskStage } from '@jarvis/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NonRetryableStartError } from '../errors.js';
 import {
   buildTestApp,
@@ -323,6 +323,30 @@ describe('RunScheduler expired claude login', () => {
     await a.scheduler.resumeQueued();
 
     expect(a.runner.live.map((p) => p.spec.taskId)).toContain(held.taskId);
+  });
+
+  it('keeps the run that found the agy login dead in the queue', async () => {
+    let dead = false;
+    const a = app({ executorLoginExpired: (provider) => provider === 'agy' && dead });
+    a.config.set(configWith({ autoContinueRuns: 2 }));
+    const thread = await a.seed.thread();
+    a.db.tables.threads.set(thread.id, { ...thread, provider: 'agy' });
+    const { taskId } = await a.createTask.execute(a.identity.dispatcher(thread.id), {
+      title: 'Add endpoint',
+      description: 'Add a health endpoint.',
+    });
+    await a.scheduler.requestWorkerRun(taskId);
+
+    dead = true;
+    await a.runner.forTask(taskId)?.exit({ type: 'exit', code: null, message: 'no login' });
+    console.log(
+      'DBG',
+      [...a.db.tables.runs.values()].map((r) => [r.status, r.stopReason, r.role]),
+      a.db.tables.tasks.get(taskId)?.stage,
+      systemTexts(a, thread.id),
+    );
+    await vi.waitFor(async () => expect(await a.scheduler.isQueued(taskId)).toBe(true));
+    expect(systemTexts(a, thread.id).join()).toContain('agy login has expired');
   });
 
   it('starts nothing, keeps the work queued and tells the thread once', async () => {

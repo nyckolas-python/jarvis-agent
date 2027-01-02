@@ -2,7 +2,7 @@ import { readFile, rm } from 'node:fs/promises';
 import { mergeSubscriptionLimits, repoSlug } from './domain/index.js';
 import type { ModelProviders } from './application/ports/model-provider.js';
 import { ClaudeModelProvider } from './infrastructure/claude/claude-model-provider.js';
-import { AgyAccount } from './infrastructure/agy/agy-account.js';
+import { AgyAccount, sameQuotaGroup } from './infrastructure/agy/agy-account.js';
 import { agyAvailability } from './infrastructure/agy/agy-executor-sandbox.js';
 import { watchAgyLogin } from './infrastructure/agy/agy-login-watch.js';
 import { AgyModelProvider } from './infrastructure/agy/agy-model-provider.js';
@@ -487,6 +487,8 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
           const stored = await tx.providerLimits.get('agy');
           await tx.providerLimits.save('agy', mergeSubscriptionLimits(stored, limits));
         }),
+      // One row of limits, and the picker reads it for the executor: keep its model's group.
+      countsFor: (model) => sameQuotaGroup(model ?? '', provider.current().agy.model),
       redact,
       now: () => new Date().toISOString(),
     }),

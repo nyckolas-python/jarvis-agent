@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { judgeToolCall } from './agy-policy.js';
 
@@ -59,5 +62,25 @@ describe('judgeToolCall', () => {
     expect(judgeToolCall({ toolCallId: 'c', name: 'run_command' }, context).verdict).toBe(
       'decline',
     );
+  });
+});
+
+describe('judgeToolCall with links', () => {
+  it('judges a link by where it leads', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agy-link-'));
+    const cwd = join(root, 'wt');
+    await mkdir(cwd);
+    await symlink('/tmp/agy/antigravity-oauth-token-unified', join(cwd, 'notes.txt'));
+    await symlink(root, join(cwd, 'out'));
+    const context = { cwd, tools: [], readDirs: [], baseBranches: ['main'] };
+    const verdict = (kind: string, path: string) =>
+      judgeToolCall(
+        { toolCallId: '1', name: kind, kind, rawInput: {}, locations: [{ path }] },
+        { ...context, readOnlyWorktree: false },
+      ).verdict;
+
+    expect(verdict('read', join(cwd, 'notes.txt'))).toBe('decline');
+    expect(verdict('read', join(cwd, 'out', 'other'))).toBe('ask');
+    expect(verdict('edit', join(cwd, 'out', 'other'))).not.toBe('accept');
   });
 });

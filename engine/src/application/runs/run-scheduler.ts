@@ -67,7 +67,7 @@ type FillResult = 'idle' | 'budget_reached';
 const LOGIN_HINT: Record<ProviderName, string> = {
   claude: 'run `claude` and /login on the machine',
   codex: 'run `codex login` on the machine',
-  agy: 'run `agy` on the machine and sign in',
+  agy: 'run `agy login` on the machine',
 };
 
 /**
@@ -332,8 +332,10 @@ export class RunScheduler implements RunCoordinator {
       if (!rateLimited && run.status !== 'failed' && run.turns <= 1) return null;
       // A crash records no turns; one within a minute of the start (a bad flag, a broken binary)
       // would crash again, so only a run that got going is retried.
+      // A run that found its executor's login dead waits in the queue instead, however short.
       if (
         run.status === 'failed' &&
+        !this.loginExpired(found.provider) &&
         elapsedMs(run.startedAt, run.finishedAt ?? run.startedAt) < 60_000
       ) {
         return null;

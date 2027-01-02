@@ -1,4 +1,5 @@
-import { resolve, sep } from 'node:path';
+import { readlinkSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { deniedCommand, judgeChange } from '../codex/codex-policy.js';
 import { TOKEN_FILE } from './agy-sandbox.js';
 
@@ -59,6 +60,25 @@ export function describeCall(toolCall: unknown): Pick<Judged, 'tool' | 'input'> 
   return { tool: name, input: args };
 }
 
+/** Where `path` leads on the host, through links, whether or not it exists yet. */
+function actual(path: string, hops = 0): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    // Missing, or a link to something missing: follow it by hand.
+  }
+  const parent = dirname(path);
+  if (parent === path) return path;
+  const at = join(actual(parent, hops), basename(path));
+  try {
+    const target = resolve(dirname(at), readlinkSync(at));
+    // A loop of links leads nowhere that may be accepted.
+    return hops > 20 ? sep : actual(target, hops + 1);
+  } catch {
+    return at;
+  }
+}
+
 /** ADR-0039: deny rules first, then what needs no card; the rest is the owner's call. */
 export function judgeToolCall(toolCall: unknown, context: PolicyContext): Judged {
   const call = record(toolCall);
@@ -84,23 +104,31 @@ export function judgeToolCall(toolCall: unknown, context: PolicyContext): Judged
     return judged('ask');
   }
 
-  const paths = pathsOf(call, args).map((path) => resolve(context.cwd, path));
-  if (paths.some((path) => path.includes(TOKEN_FILE))) return judged('decline');
-  const own = [context.cwd, ...(context.artifactsDir === undefined ? [] : [context.artifactsDir])];
+  const named = pathsOf(call, args).map((path) => resolve(context.cwd, path));
+  // A committed link must not lead out: every path is judged by where it really goes.
+  const paths = named.map((path) => actual(path));
+  if ([...named, ...paths].some((path) => path.includes(TOKEN_FILE))) return judged('decline');
+  const cwd = actual(context.cwd);
+  const own = [cwd, ...(context.artifactsDir === undefined ? [] : [actual(context.artifactsDir)])];
   if (kind === 'read' || kind === 'search') {
-    const readable = [...own, ...context.readDirs];
+    const readable = [...own, ...context.readDirs.map((dir) => actual(dir))];
     const all = paths.length > 0 && paths.every((p) => readable.some((dir) => inside(dir, p)));
     return judged(all ? 'accept' : 'ask');
   }
   if (kind === 'edit' || kind === 'delete' || kind === 'move') {
-    const custom = paths.some((path) =>
-      (inside(context.cwd, path) ? path.slice(context.cwd.length) : path)
+    const custom = [...named, ...paths].some((path) =>
+      (inside(context.cwd, path)
+        ? path.slice(context.cwd.length)
+        : inside(cwd, path)
+          ? path.slice(cwd.length)
+          : path
+      )
         .split(sep)
         .some((part) => CUSTOMIZATION_DIRS.includes(part)),
     );
     if (custom) return judged('decline');
     const writable = context.readOnlyWorktree ? own.slice(1) : own;
-    return judged(judgeChange(paths, context.cwd, writable));
+    return judged(judgeChange(paths, cwd, writable));
   }
   return judged('ask');
 }

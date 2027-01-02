@@ -137,7 +137,7 @@ describe('AgyRunner', () => {
   async function run(
     turn: (fake: Fake, text: string, request: SandboxRequest) => Promise<Message | void>,
     spec: Partial<RunSpec> = {},
-    setup: { left?: number; prepare?: (fake: Fake) => void } = {},
+    setup: { left?: number; prepare?: (fake: Fake) => void; onUsage?: () => void } = {},
     started: (handle: { send(text: string): void }) => void = () => {},
   ) {
     let request: SandboxRequest | undefined;
@@ -156,7 +156,13 @@ describe('AgyRunner', () => {
           return { status: 'ok', process: fake.process };
         },
       },
-      account: { usage: async () => usageReply(setup.left ?? 0.5), renew: async () => true },
+      account: {
+        usage: async () => {
+          setup.onUsage?.();
+          return usageReply(setup.left ?? 0.5);
+        },
+        renew: async () => true,
+      },
       login: { token: join(root, 'token'), marker: join(root, 'marker') },
       toolServer: () => ({ command: 'x', args: [], env: {} }),
       paths: () => ({ stateDir: join(root, 'state') }),
@@ -255,6 +261,18 @@ describe('AgyRunner', () => {
     );
     expect(got.session).toBe('old');
     expect(got.prompts).toEqual(['do it', 'also this']);
+  });
+
+  it('does not lose a message written while the usage is read after the last turn', async () => {
+    let handle: { send(text: string): void } | undefined;
+    let reads = 0;
+    const got = await run(
+      async () => {},
+      {},
+      { onUsage: () => void (++reads === 2 && handle!.send('one more')) },
+      (h) => (handle = h),
+    );
+    expect(got.prompts[1]).toBe('one more');
   });
 
   it('starts over when the session is gone', async () => {

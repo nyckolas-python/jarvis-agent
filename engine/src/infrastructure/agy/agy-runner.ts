@@ -234,6 +234,8 @@ class Execution implements RunHandle {
           ? 'ran out of time'
           : `exited with code ${exit.code ?? 'unknown'} before the turn ended`;
       const tail = this.clean(this.stderrTail.trim());
+      if (LOGIN_EXPIRED.test(tail)) return this.fail(LOGIN_FAILED, exit.code);
+      if (QUOTA.test(tail)) return this.finish(this.limited(undefined));
       return this.fail(`agy ${how}${tail ? `: ${tail}` : ''}`, exit.code);
     });
     if (this.stopRequested) return child.kill();
@@ -303,6 +305,9 @@ class Execution implements RunHandle {
     if (why !== 'end_turn') return this.broke(`the turn ended with ${why}`);
     if (this.queued.length > 0) return this.prompt(this.queued.splice(0).join('\n\n'));
     await this.readUsage();
+    if (this.outcome !== undefined) return;
+    // Reading the usage takes seconds; what the owner wrote meanwhile is the next prompt.
+    if (this.queued.length > 0) return this.prompt(this.queued.splice(0).join('\n\n'));
     this.end({
       type: 'result',
       subtype: 'success',
@@ -330,6 +335,8 @@ class Execution implements RunHandle {
   /** A turn that failed: an exhausted quota or a dead login is told apart. */
   private async broke(said: string): Promise<void> {
     this.prompting = false;
+    // A stopped or ended run reports nothing more.
+    if (this.settled || this.stopRequested) return;
     this.flushMessage();
     if (LOGIN_EXPIRED.test(said)) return this.end(this.failure(LOGIN_FAILED));
     const limits = await this.readUsage();
@@ -500,8 +507,10 @@ class Execution implements RunHandle {
     await this.server?.close().catch(() => {});
     await this.bridge?.close().catch(() => {});
     // The token copy does not outlive the run.
-    if (this.stateDir !== undefined) await rm(tokenCopy(this.stateDir), { force: true });
-    if (this.scratch !== undefined) await rm(this.scratch, { recursive: true, force: true });
+    // agy can write its state folder: whatever it left at that path, the exit is still reported.
+    const gone = (path: string) => rm(path, { recursive: true, force: true }).catch(() => {});
+    if (this.stateDir !== undefined) await gone(tokenCopy(this.stateDir));
+    if (this.scratch !== undefined) await gone(this.scratch);
     this.enqueue(() => this.listener.exit(outcome));
     await this.chain;
     this.resolveFinished();

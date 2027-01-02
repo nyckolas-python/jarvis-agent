@@ -228,9 +228,9 @@ export const JarvisConfigSchema = z.strictObject({
         ]),
     })
     .prefault({}),
-  /** ADR-0039: resource limits of each sandboxed foreign CLI (systemd user scope). */
   /** ADR-0039: the model `agy` runs a task on; the ids are the ones `agy models` prints. */
   agy: z.strictObject({ model: z.string().min(1).default('gemini-4-carbon-medium') }).prefault({}),
+  /** ADR-0039: resource limits of each sandboxed foreign CLI (systemd user scope). */
   sandbox: z
     .strictObject({
       memory: memoryLimit.default('1g'),
