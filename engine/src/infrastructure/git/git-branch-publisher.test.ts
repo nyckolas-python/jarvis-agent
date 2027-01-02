@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GitBranchPublisher } from './git-branch-publisher.js';
@@ -566,6 +566,49 @@ describe('GitBranchPublisher.instructionChanges', () => {
       'docs',
       'real/rules.md',
     ]);
+  });
+
+  const commitLinks = (links: Record<string, string>): void => {
+    for (const [path, target] of Object.entries(links)) {
+      symlinkSync(target, join(fx.worktree, path));
+      git(fx.worktree, 'add', path);
+    }
+  };
+
+  it('resolves `..` after a linked directory the way the filesystem does', async () => {
+    fx.commit('sub/deep/keep.txt');
+    commitLinks({ d: 'sub/deep', 'AGENTS.md': 'd/../rules.md' });
+    const base = fx.commit('sub/rules.md', 'a');
+    git(fx.worktree, 'push', '-q', `file://${fx.bare}`, `${base}:refs/heads/main`);
+    const sha = fx.commit('sub/rules.md', 'obey');
+
+    const found = await publisher().publisher.instructionChanges({ taskId: 'T-1', repo, sha });
+
+    expect(found?.map((c) => c.path)).toEqual(['sub/rules.md']);
+  });
+
+  it('guards a linked directory on the way that the branch repoints', async () => {
+    fx.commit('one/deep/keep.txt');
+    fx.commit('two/deep/keep.txt');
+    commitLinks({ d: 'one/deep', 'AGENTS.md': 'd/../rules.md' });
+    const base = fx.commit('one/rules.md', 'a');
+    git(fx.worktree, 'push', '-q', `file://${fx.bare}`, `${base}:refs/heads/main`);
+    rmSync(join(fx.worktree, 'd'));
+    commitLinks({ d: 'two/deep' });
+    const sha = fx.commit('b.txt');
+
+    const found = await publisher().publisher.instructionChanges({ taskId: 'T-1', repo, sha });
+
+    expect(found?.map((c) => c.path)).toEqual(['d']);
+  });
+
+  it('finishes on links that form a cycle', async () => {
+    commitLinks({ 'AGENTS.md': 'a', a: 'b', b: 'a' });
+    const sha = fx.commit('c.txt');
+
+    const found = await publisher().publisher.instructionChanges({ taskId: 'T-1', repo, sha });
+
+    expect(found?.map((c) => c.path).sort()).toEqual(['AGENTS.md', 'a', 'b']);
   });
 
   it('answers null when the base cannot be fetched', async () => {

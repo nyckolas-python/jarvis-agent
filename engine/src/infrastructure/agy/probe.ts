@@ -34,7 +34,7 @@ const sandbox: ProcessSandbox = {
     if (launch.status !== 'ok') return launch;
     const done = launch.process.done.then((exit) => {
       exit.refused.forEach((host) => refused.add(host));
-      if (request.args[0] === '--print') {
+      if (request.args[0] === '--print=') {
         const status = execFileSync('git', ['-C', request.cwd, 'status', '--porcelain']);
         status
           .toString()

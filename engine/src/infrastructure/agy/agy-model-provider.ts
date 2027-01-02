@@ -24,23 +24,24 @@ import {
   QUOTA,
   type AgyLogin,
 } from './agy-sandbox.js';
+import { addReceipts, checkReceipts } from './receipts.js';
 
 /** More than any review: a CLI that prints this much is broken. */
 const MAX_OUTPUT_CHARS = 20_000_000;
-const PROMPT_FILE = 'review-request.md';
 const NOT_LOGGED_IN = 'agy has no valid login; run `agy login` on the engine machine';
 
+/** The request itself goes on stdin: the command line is readable by other users. */
 export function printArgs(
-  prompt: string,
   schemaFile: string,
   model: string | undefined,
   timeoutMs: number,
 ): string[] {
   return [
-    '--print',
-    prompt,
+    '--print=',
+    '--input-format',
+    'stream-json',
     '--output-format',
-    'json',
+    'stream-json',
     '--json-schema',
     schemaFile,
     '--disable-slash-commands',
@@ -54,9 +55,27 @@ const record = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 const count = (value: unknown): number => (typeof value === 'number' ? value : 0);
 
-/** What `agy --print --output-format json` printed, or what went wrong instead. */
+/** One message of `--input-format stream-json`. */
+const userMessage = (content: string): string =>
+  `${JSON.stringify({ event: 'user', message: { role: 'user', content } })}\n`;
+
+/** The object of the `result` event; whatever was printed instead when there is none. */
+function finalReply(stdout: string): Record<string, unknown> | null {
+  for (const line of stdout.split('\n').reverse()) {
+    if (!line.startsWith('{')) continue;
+    try {
+      const event = record(JSON.parse(line));
+      if (event['event'] === 'result') return record(event['result']);
+    } catch {
+      // A line cut short, or part of a printed object.
+    }
+  }
+  return lastObject(stdout);
+}
+
+/** What `agy --print --output-format stream-json` printed, or what went wrong instead. */
 export function readAnswer(stdout: string, stderr: string): ModelResult {
-  const reply = lastObject(stdout);
+  const reply = finalReply(stdout);
   const usage = record(reply?.['usage']);
   const tokens: TokenUsage | null =
     reply?.['usage'] === undefined
@@ -160,19 +179,11 @@ export class AgyModelProvider implements ModelProvider {
       const repo = join(scratch, 'repo');
       const schemaFile = join(scratch, 'schema.json');
       await copyWorkspace(request.cwd, repo);
-      await writeFile(schemaFile, JSON.stringify(request.jsonSchema));
-      // Never an argument: the command line is readable by other users and may reach the journal.
-      // Beside the copy, not in it: the branch controls what a path in the copy points at.
-      const promptFile = join(scratch, PROMPT_FILE);
-      await writeFile(promptFile, request.prompt);
-      const instruction = `Read the whole file ${promptFile} and do what it says.`;
+      const sent = addReceipts(request.prompt, request.jsonSchema);
+      await writeFile(schemaFile, JSON.stringify(sent.jsonSchema));
       const launch = await this.options.sandbox.start({
         command: AGY_COMMAND,
-        args: [
-          ...printArgs(instruction, schemaFile, request.model, request.timeoutMs),
-          '--add-dir',
-          scratch,
-        ],
+        args: printArgs(schemaFile, request.model, request.timeoutMs),
         cwd: repo,
         env: AGY_ENV,
         // Read-only: in print mode agy writes files without asking.
@@ -194,12 +205,14 @@ export class AgyModelProvider implements ModelProvider {
       child.stderr.on('data', (chunk: Buffer) => {
         stderr = (stderr + chunk.toString()).slice(-2000);
       });
-      child.stdin.end();
+      // A CLI that exits early closes the pipe; its output says why.
+      child.stdin.on('error', () => {});
+      child.stdin.end(userMessage(sent.prompt));
       const exit = await child.done;
       if (exit.reason === 'timeout') {
         return { status: 'timeout', detail: `no answer in ${request.timeoutMs} ms`, tokens: null };
       }
-      return readAnswer(stdout, stderr);
+      return checkReceipts(readAnswer(stdout, stderr), sent.codes);
     } catch (error) {
       // A failed copy or mount is this reviewer's failure, not the whole round's.
       const detail = scrub((error as Error).message).slice(0, 500);

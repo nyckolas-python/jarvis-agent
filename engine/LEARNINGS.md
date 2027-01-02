@@ -261,3 +261,11 @@ by hand), then with the old ones removed. See `drizzle/0014` and `0015`.
   `antigravity-oauth-token-unified` the login wrote. A dead bus address, that file and the empty
   `~/.gemini/antigravity-unified-session` are enough. It renews the token by a rename, which fails on a
   bind-mounted file: mount its directory for that.
+
+### 2027-01-01 — `agy` request delivery (`infrastructure/agy`)
+
+- `agy` 1.6.4 takes the request on stdin with `--print= --input-format stream-json --output-format
+  stream-json`, one line `{"event":"user","message":{"role":"user","content":…}}`. The answer is
+  `{"event":"result","result":{…}}`, with the same fields inside as `--output-format json`.
+- Resolve a git symlink segment by segment against the tree's links: `path.posix.join` removes `..` textually,
+  which is wrong after a linked directory.

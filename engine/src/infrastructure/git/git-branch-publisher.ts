@@ -1,6 +1,6 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, posix } from 'node:path';
+import { join } from 'node:path';
 import { isInstructionFile, isPublishableBranch } from '../../domain/index.js';
 import type {
   BranchPublisher,
@@ -16,6 +16,7 @@ import {
   type BitbucketCredentials,
 } from '../bitbucket/credentials.js';
 import { createRedactor } from '../config/redact.js';
+import { guardedByLinks } from './linked-instructions.js';
 import { runGit } from './run-git.js';
 
 type RunGit = typeof runGit;
@@ -291,18 +292,19 @@ export class GitBranchPublisher implements BranchPublisher {
       const from = (await git(['merge-base', 'FETCH_HEAD', sha])).trim();
 
       // Where an instruction file of the base or of the branch is a link, its target instructs too.
-      const trees = await Promise.all(
-        [from, sha].map((tree) => git(['ls-tree', '-r', '-z', '--full-tree', tree])),
-      );
-      const links: { path: string; target: string }[] = [];
-      for (const entry of trees.join('').split('\0')) {
-        const [meta, path] = entry.split('\t');
-        const [mode, , blob] = (meta ?? '').split(' ');
-        if (mode !== '120000' || !path || !blob) continue;
-        const target = posix.join(posix.dirname(path), await git(['cat-file', 'blob', blob]));
-        links.push({ path, target: target.replace(/\/$/, '') });
+      const trees: Map<string, string>[] = [];
+      for (const tree of [from, sha]) {
+        const links = new Map<string, string>();
+        const entries = await git(['ls-tree', '-r', '-z', '--full-tree', tree]);
+        for (const entry of entries.split('\0')) {
+          const [meta, path] = entry.split('\t');
+          const [mode, , blob] = (meta ?? '').split(' ');
+          if (mode !== '120000' || !path || !blob) continue;
+          links.set(path, await git(['cat-file', 'blob', blob]));
+        }
+        trees.push(links);
       }
-      const linked = guardedByLinks(links);
+      const linked = guardedByLinks(trees);
 
       const raw = await git(['diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', from, sha]);
       const fields = raw.split('\0');
@@ -444,36 +446,6 @@ export class GitBranchPublisher implements BranchPublisher {
     const basic = Buffer.from(basicCredential(this.options.token), 'utf8').toString('base64');
     return { origin: 'https://github.com/', authorization: `basic ${basic}` };
   }
-}
-
-/** A link chain longer than this is not one a repository keeps by accident. */
-const MAX_GUARDED_PATHS = 1000;
-
-/**
- * Whether a path holds what an instruction file leads to: through chains of links, links to a
- * directory and links on the way to the target.
- */
-function guardedByLinks(
-  links: readonly { readonly path: string; readonly target: string }[],
-): (path: string) => boolean {
-  const guarded = new Set<string>();
-  const queue = links.filter((l) => isInstructionFile(l.path)).map((l) => l.target);
-  const under = (path: string, dir: string) =>
-    dir === '.' || path === dir || path.startsWith(`${dir}/`);
-  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-    if (guarded.has(next)) continue;
-    // Fail closed: the caller answers that the change cannot be judged.
-    if (guarded.size >= MAX_GUARDED_PATHS) throw new Error('too many linked instruction files');
-    guarded.add(next);
-    for (const { path, target } of links) {
-      if (under(path, next)) queue.push(target);
-      else if (next.startsWith(`${path}/`)) {
-        guarded.add(path);
-        queue.push(posix.join(target, next.slice(path.length + 1)));
-      }
-    }
-  }
-  return (path) => [...guarded].some((dir) => under(path, dir));
 }
 
 /** ADR-0022: neutralised on every command that runs in or against a repository the worker can write. */
