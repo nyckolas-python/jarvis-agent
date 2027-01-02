@@ -1,3 +1,4 @@
+import type { ProviderName } from '@jarvis/shared';
 import type { Provider } from '../domain/index.js';
 import { GetProviders, type ExecutorStates } from './queries/get-providers.js';
 import { HandleCodeHostChange } from './code-host/handle-code-host-change.js';
@@ -146,6 +147,8 @@ export interface ApplicationPorts extends Omit<Notifiers, 'runs'> {
   /** ADR-0038: the providers `container.ts` has adapters for. */
   readonly providerRegistry: readonly Provider[];
   readonly executorState?: ExecutorStates;
+  /** Whether a run of that executor found its login dead; claude's comes from `connections`. */
+  readonly executorLoginExpired?: (provider: ProviderName) => boolean;
   readonly profile: ProfileStore;
   /** Read side of the Config and Connections screens. */
   readonly configStatus: ConfigStatus;
@@ -303,6 +306,9 @@ export function createApplication(ports: ApplicationPorts): Application {
     liveRuns,
     eventLog,
     connections: ports.connections,
+    ...(ports.executorLoginExpired === undefined
+      ? {}
+      : { executorLoginExpired: ports.executorLoginExpired }),
     devServers: ports.devServers,
   });
   const notifiers: Notifiers = {

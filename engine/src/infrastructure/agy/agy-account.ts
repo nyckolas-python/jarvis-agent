@@ -50,6 +50,8 @@ export function lastObject(stdout: string): Record<string, unknown> | null {
 
 /** Gemini models share one quota, Claude and GPT models another. */
 const isOtherGroup = (name: string): boolean => /claude|gpt/i.test(name);
+export const sameQuotaGroup = (a: string, b: string): boolean =>
+  isOtherGroup(a) === isOtherGroup(b);
 
 /** What `agy usage` answered for the group of `model`; null when it carries no window. */
 export function readLimits(

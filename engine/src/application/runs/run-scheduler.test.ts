@@ -1,12 +1,13 @@
 import { JarvisConfigSchema } from '@jarvis/shared';
 import type { TaskStage } from '@jarvis/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NonRetryableStartError } from '../errors.js';
 import {
   buildTestApp,
   createTaskInNewThread,
   systemTexts,
   type TestApp,
+  type TestAppOptions,
 } from '../testing/index.js';
 
 function configWith(limits: Record<string, number>) {
@@ -16,7 +17,7 @@ function configWith(limits: Record<string, number>) {
   });
 }
 
-const app = (): TestApp => buildTestApp({ realRuns: true });
+const app = (options: TestAppOptions = {}): TestApp => buildTestApp({ ...options, realRuns: true });
 
 describe('RunScheduler worker slots (DSP-08, LIM-05)', () => {
   it('queues the second task with a position message and starts it when the first exits', async () => {
@@ -284,6 +285,63 @@ describe('RunScheduler expired claude login', () => {
     details: [],
     loginExpired: true,
   } as const;
+
+  it.each(['codex', 'agy'] as const)('still starts a %s task', async (provider) => {
+    const a = app();
+    a.connections.cached.set('claude', expired);
+    const thread = await a.seed.thread();
+    a.db.tables.threads.set(thread.id, { ...thread, provider });
+
+    const created = await a.createTask.execute(a.identity.dispatcher(thread.id), {
+      title: 'Add endpoint',
+      description: 'Add a health endpoint.',
+    });
+    await a.scheduler.requestWorkerRun(created.taskId);
+
+    expect(a.runner.live.map((p) => p.spec.provider)).toEqual([provider]);
+    expect(systemTexts(a, thread.id).join()).not.toContain('login has expired');
+  });
+
+  it('holds only agy runs while the agy login is expired, and names agy', async () => {
+    let dead = true;
+    const a = app({ executorLoginExpired: (provider) => provider === 'agy' && dead });
+    const thread = await a.seed.thread();
+    a.db.tables.threads.set(thread.id, { ...thread, provider: 'agy' });
+    const held = await a.createTask.execute(a.identity.dispatcher(thread.id), {
+      title: 'Add endpoint',
+      description: 'Add a health endpoint.',
+    });
+    await a.scheduler.requestWorkerRun(held.taskId);
+    const other = await createTaskInNewThread(a);
+    await a.scheduler.requestWorkerRun(other.taskId);
+
+    expect(a.runner.live.map((p) => p.spec.taskId)).toEqual([other.taskId]);
+    expect(systemTexts(a, thread.id).join()).toContain('agy login has expired');
+
+    dead = false;
+    await a.runner.forTask(other.taskId)?.succeed(1);
+    await a.scheduler.resumeQueued();
+
+    expect(a.runner.live.map((p) => p.spec.taskId)).toContain(held.taskId);
+  });
+
+  it('keeps the run that found the agy login dead in the queue', async () => {
+    let dead = false;
+    const a = app({ executorLoginExpired: (provider) => provider === 'agy' && dead });
+    a.config.set(configWith({ autoContinueRuns: 2 }));
+    const thread = await a.seed.thread();
+    a.db.tables.threads.set(thread.id, { ...thread, provider: 'agy' });
+    const { taskId } = await a.createTask.execute(a.identity.dispatcher(thread.id), {
+      title: 'Add endpoint',
+      description: 'Add a health endpoint.',
+    });
+    await a.scheduler.requestWorkerRun(taskId);
+
+    dead = true;
+    await a.runner.forTask(taskId)?.exit({ type: 'exit', code: null, message: 'no login' });
+    await vi.waitFor(async () => expect(await a.scheduler.isQueued(taskId)).toBe(true));
+    expect(systemTexts(a, thread.id).join()).toContain('agy login has expired');
+  });
 
   it('starts nothing, keeps the work queued and tells the thread once', async () => {
     const a = app();

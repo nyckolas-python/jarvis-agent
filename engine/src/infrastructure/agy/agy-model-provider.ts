@@ -116,6 +116,8 @@ export function readAnswer(stdout: string, stderr: string): ModelResult {
 export interface AgyModelProviderOptions {
   readonly sandbox: ProcessSandbox;
   readonly saveLimits: (limits: SubscriptionLimits) => Promise<void>;
+  /** Whether the quota group of a model is the one stored; the other group's numbers are not saved. */
+  readonly countsFor?: (model: string | undefined) => boolean;
   readonly redact: (text: string) => string;
   readonly now: () => string;
   readonly login?: AgyLogin;
@@ -148,7 +150,9 @@ export class AgyModelProvider implements ModelProvider {
     const found = readLimits(reply.result, model, this.options.now());
     if (found === null) return null;
     // Keeping the numbers is a convenience: it must not fail a review.
-    await this.options.saveLimits(found.limits).catch(() => {});
+    if (this.options.countsFor?.(model) !== false) {
+      await this.options.saveLimits(found.limits).catch(() => {});
+    }
     if (!found.exhausted) return null;
     return {
       status: 'quota',

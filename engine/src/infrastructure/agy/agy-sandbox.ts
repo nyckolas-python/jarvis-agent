@@ -36,7 +36,7 @@ export const hasLogin = (login: AgyLogin): Promise<boolean> =>
     () => false,
   );
 
-const markerMount = (login: AgyLogin): SandboxMount => ({
+export const markerMount = (login: AgyLogin): SandboxMount => ({
   source: login.marker,
   target: `${SANDBOX_HOME}/.gemini/${MARKER}`,
 });

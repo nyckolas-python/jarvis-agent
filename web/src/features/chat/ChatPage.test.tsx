@@ -1455,6 +1455,15 @@ describe('Graphite thread view: edge cases', () => {
   });
 
   it.each([
+    ['a running codex task', { provider: 'codex' as const, taskProvider: 'codex' as const }],
+    ['a finished agy task', { stage: 'Done' as const, taskProvider: 'agy' as const }],
+  ])('offers no claude model for %s', async (_name, patch) => {
+    renderChat('/chat/th-1', { 'GET /api/threads/th-1': detail([], patch) });
+    await screen.findByRole('textbox', { name: 'Message' });
+    expect(screen.queryByRole('combobox', { name: 'Model' })).toBeNull();
+  });
+
+  it.each([
     ['a task whose worker is running', { working: true }],
     ['a finished task', { stage: 'Done' as const }],
     ['a thread without a task', { taskId: null, stage: null }],

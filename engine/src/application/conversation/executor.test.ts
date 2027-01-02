@@ -97,4 +97,17 @@ describe('executor provider', () => {
     expect(spec.maxBudgetUsd).toBeUndefined();
     expect(spec.firstMessage).toContain('uiCheck: disabled: codex tasks are not UI-checked');
   });
+
+  it('starts an agy task on the configured agy model, without a UI check', async () => {
+    const app = buildTestApp({ realRuns: true });
+    const thread = await app.seed.thread();
+    app.db.tables.threads.set(thread.id, { ...thread, provider: 'agy' });
+    const { taskId } = await app.createTask.execute(app.identity.dispatcher(thread.id), input);
+
+    const { spec } = app.runner.forTask(taskId)!;
+
+    expect(spec).toMatchObject({ provider: 'agy', model: 'gemini-4-carbon-medium' });
+    expect(spec.maxBudgetUsd).toBeUndefined();
+    expect(spec.firstMessage).toContain('uiCheck: disabled: agy tasks are not UI-checked');
+  });
 });

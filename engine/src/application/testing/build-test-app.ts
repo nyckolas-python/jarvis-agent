@@ -1,3 +1,4 @@
+import type { ProviderName } from '@jarvis/shared';
 import type { SubscriptionPlan, TaskStage, TaskKind } from '@jarvis/shared';
 import type { ModelProviders } from '../ports/model-provider.js';
 import {
@@ -158,6 +159,8 @@ export interface TestAppOptions {
   readonly redact?: (text: string) => string;
   /** ADR-0037: the reviewers' models; none when left out. */
   readonly providers?: ModelProviders;
+  /** Which executor's login is dead; none when left out. */
+  readonly executorLoginExpired?: (provider: ProviderName) => boolean;
   /** ADR-0032: use this store (the file adapter in an HTTP test) instead of the in-memory one. */
   readonly attachmentStore?: AttachmentStore;
 }
@@ -206,6 +209,9 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
     checkRunner,
     branchPublisher,
     ...(options.providers === undefined ? {} : { providers: options.providers }),
+    ...(options.executorLoginExpired === undefined
+      ? {}
+      : { executorLoginExpired: options.executorLoginExpired }),
     owner,
     events,
     runner,

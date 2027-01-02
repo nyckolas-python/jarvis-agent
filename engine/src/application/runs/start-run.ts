@@ -481,10 +481,13 @@ export class StartRun {
       firstMessage: prepared.firstMessage,
       ...(session.providerSessionId === null ? {} : { resumeSessionId: session.providerSessionId }),
       // The owner may switch a task to another model; it applies from the run that starts next.
-      // The configured models and the task's model are claude's; another executor takes its own default.
+      // The configured models and the task's model are claude's; codex takes its own default and agy
+      // has its own setting.
       model:
         session.provider !== DEFAULT_PROVIDER
-          ? ''
+          ? session.provider === 'agy'
+            ? current.agy.model
+            : ''
           : run.role === 'worker'
             ? (prepared.task?.model ?? current.models.worker)
             : current.models.dispatcher,

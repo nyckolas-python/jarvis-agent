@@ -36,7 +36,8 @@ export function ModelSelect({ thread }: { thread: ThreadDetailDto }) {
   const config = useConfig();
   const label = useModelLabel();
   const { taskId } = thread;
-  if (taskId === null) return null;
+  // The list holds claude models: a task of another executor has nothing to pick from it.
+  if (taskId === null || (thread.taskProvider ?? thread.provider) !== 'claude') return null;
   const over = isTerminalStage(thread.stage);
   // A task with no model of its own runs on the configured default; name it rather than leave a blank.
   const fallback = config.data?.valid ? config.data.config.models.worker : null;

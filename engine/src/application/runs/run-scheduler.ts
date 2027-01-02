@@ -1,3 +1,4 @@
+import { ProviderNameSchema, type ProviderName } from '@jarvis/shared';
 import { canStartRun, canTransition, elapsedMs, type Task } from '../../domain/index.js';
 import { NonRetryableStartError } from '../errors.js';
 import { ownerInputText } from './owner-input.js';
@@ -18,6 +19,8 @@ export interface RunSchedulerDeps extends Omit<StartRunDeps, 'notifiers'> {
   readonly liveRuns: LiveRuns;
   /** The last claude probe; a run never starts while it says the login has expired. */
   readonly connections: Pick<ConnectionChecks, 'last'>;
+  /** The same for the other executors: an expired login holds only that executor's runs. */
+  readonly executorLoginExpired?: (provider: ProviderName) => boolean;
   /** ADR-0014: a dev server must not outlive the run that leased it. */
   readonly devServers: Pick<DevServerManager, 'stop'>;
 }
@@ -58,15 +61,22 @@ const RATE_LIMIT_FALLBACK_MS = 30 * 60_000;
 /** After the reset, so the first request lands in the new window. */
 const RATE_LIMIT_MARGIN_MS = 2 * 60_000;
 
-type FillResult = 'idle' | 'budget_reached' | 'login_expired';
+type FillResult = 'idle' | 'budget_reached';
+
+/** How the owner logs each executor in again. */
+const LOGIN_HINT: Record<ProviderName, string> = {
+  claude: 'run `claude` and /login on the machine',
+  codex: 'run `codex login` on the machine',
+  agy: 'run `agy login` on the machine',
+};
 
 /**
  * Decides when `claude` processes start (DSP-08, LIM-04, LIM-05).
  *  - Worker work (task start / resume / retry) waits in a FIFO queue for one of
  *    `limits.maxConcurrentWorkers` slots; the limit is read each time a slot is handed out.
  *  - Dispatcher turns take no slot but run one at a time per thread.
- *  - Nothing starts while the last claude probe says the login has expired; the work stays queued
- *    and the thread is told once per day.
+ *  - Nothing of a provider starts while its login has expired (dispatcher turns are claude's); the
+ *    work stays queued and the thread is told once per day. Other providers' work goes on.
  *  - Before every start the day's estimated cost is checked; when the budget is used up nothing
  *    starts, the thread is told once per day, and the work stays queued until `resumeQueued()`.
  * All decisions run one after another, so asking twice can never start two processes.
@@ -76,7 +86,7 @@ export class RunScheduler implements RunCoordinator {
   private readonly dispatcherPending = new Set<string>();
   /** Thread id -> the day (local midnight) it was last told the budget is used up. */
   private readonly budgetNoticeDay = new Map<string, string>();
-  /** Thread id -> the day it was last told the claude login has expired. */
+  /** `provider:thread` -> the day that thread was last told the provider's login has expired. */
   private readonly loginNoticeDay = new Map<string, string>();
   /** Task id -> the last transient start error said in its thread; the same error is said once. */
   private readonly startErrorSaid = new Map<string, string>();
@@ -112,9 +122,9 @@ export class RunScheduler implements RunCoordinator {
     return this.exclusive(async () => {
       this.dispatcherPending.add(threadId);
       const result = await this.fill();
-      if (result !== 'idle' && this.dispatcherPending.has(threadId)) {
-        await this.noticeNotStarted(result, threadId, null);
-      }
+      if (!this.dispatcherPending.has(threadId)) return;
+      if (this.loginExpired('claude')) await this.noticeLoginExpired('claude', threadId, null);
+      else if (result === 'budget_reached') await this.noticeBudgetReached(threadId, null);
     });
   }
 
@@ -148,8 +158,10 @@ export class RunScheduler implements RunCoordinator {
     if (this.positionOf(taskId) < 0) return;
     const task = await this.deps.uow.run((tx) => tx.tasks.get(taskId));
     if (task === null) return;
-    if (result !== 'idle') {
-      await this.noticeNotStarted(result, task.threadId, taskId);
+    if (!task.held && this.loginExpired(task.provider)) {
+      await this.noticeLoginExpired(task.provider, task.threadId, taskId);
+    } else if (result === 'budget_reached') {
+      await this.noticeBudgetReached(task.threadId, taskId);
     } else if (!quiet) {
       await this.postSystem(task.threadId, taskId, `Queued — ${await this.waitState(task)}`);
     }
@@ -320,8 +332,10 @@ export class RunScheduler implements RunCoordinator {
       if (!rateLimited && run.status !== 'failed' && run.turns <= 1) return null;
       // A crash records no turns; one within a minute of the start (a bad flag, a broken binary)
       // would crash again, so only a run that got going is retried.
+      // A run that found its executor's login dead waits in the queue instead, however short.
       if (
         run.status === 'failed' &&
+        !this.loginExpired(found.provider) &&
         elapsedMs(run.startedAt, run.finishedAt ?? run.startedAt) < 60_000
       ) {
         return null;
@@ -444,13 +458,12 @@ export class RunScheduler implements RunCoordinator {
 
   private async fill(): Promise<FillResult> {
     const { liveRuns, config } = this.deps;
-    this.loginExpired();
+    for (const provider of ProviderNameSchema.options) this.loginExpired(provider);
     const dispatchers = await this.startDispatchers();
     if (dispatchers !== 'idle') return dispatchers;
     while (liveRuns.workerCount() < config.current().limits.maxConcurrentWorkers) {
       const next = await this.nextStartable();
       if (next === null) break;
-      if (this.loginExpired()) return 'login_expired';
       if (!(await this.budgetLeft())) return 'budget_reached';
       this.workerQueue.splice(this.positionOf(next.id), 1);
       await this.attempt(next.threadId, next.id, () =>
@@ -464,7 +477,7 @@ export class RunScheduler implements RunCoordinator {
   private async startDispatchers(): Promise<FillResult> {
     for (const threadId of [...this.dispatcherPending]) {
       if (this.deps.liveRuns.dispatcherOf(threadId) !== undefined) continue;
-      if (this.loginExpired()) return 'login_expired';
+      if (this.loginExpired('claude')) break;
       if (!(await this.budgetLeft())) return 'budget_reached';
       this.dispatcherPending.delete(threadId);
       await this.attempt(threadId, null, () =>
@@ -475,9 +488,9 @@ export class RunScheduler implements RunCoordinator {
   }
 
   /**
-   * The first queued task that may start. A held task keeps its place and is skipped, so nothing
-   * it was waiting for is lost and `resumeQueued` starts it after the owner resumes it. A task that
-   * no longer exists leaves the queue.
+   * The first queued task that may start. A held task, or one whose executor's login has expired,
+   * keeps its place and is skipped, so nothing it was waiting for is lost and `resumeQueued` starts
+   * it later. A task that no longer exists leaves the queue.
    */
   private async nextStartable(): Promise<Task | null> {
     for (const entry of [...this.workerQueue]) {
@@ -486,7 +499,7 @@ export class RunScheduler implements RunCoordinator {
         this.workerQueue.splice(this.positionOf(entry.taskId), 1);
         continue;
       }
-      if (!task.held) return task;
+      if (!task.held && !this.loginExpired(task.provider)) return task;
     }
     return null;
   }
@@ -582,32 +595,34 @@ export class RunScheduler implements RunCoordinator {
     return canStartRun(spent, config.current().limits).ok;
   }
 
-  private loginExpired(): boolean {
-    const expired = this.deps.connections.last('claude')?.loginExpired === true;
+  private loginExpired(provider: ProviderName): boolean {
+    const expired =
+      provider === 'claude'
+        ? this.deps.connections.last('claude')?.loginExpired === true
+        : this.deps.executorLoginExpired?.(provider) === true;
     // A recurrence of the expiry later the same day must tell the threads again.
-    if (!expired) this.loginNoticeDay.clear();
+    if (!expired) {
+      for (const key of [...this.loginNoticeDay.keys()]) {
+        if (key.startsWith(`${provider}:`)) this.loginNoticeDay.delete(key);
+      }
+    }
     return expired;
   }
 
-  private noticeNotStarted(
-    reason: Exclude<FillResult, 'idle'>,
+  /** Once per day, thread and provider, like the budget notice. */
+  private async noticeLoginExpired(
+    provider: ProviderName,
     threadId: string,
     taskId: string | null,
   ): Promise<void> {
-    return reason === 'login_expired'
-      ? this.noticeLoginExpired(threadId, taskId)
-      : this.noticeBudgetReached(threadId, taskId);
-  }
-
-  /** Once per day and thread, like the budget notice. */
-  private async noticeLoginExpired(threadId: string, taskId: string | null): Promise<void> {
     const day = startOfLocalDay(this.deps.clock.now());
-    if (this.loginNoticeDay.get(threadId) === day) return;
-    this.loginNoticeDay.set(threadId, day);
+    const key = `${provider}:${threadId}`;
+    if (this.loginNoticeDay.get(key) === day) return;
+    this.loginNoticeDay.set(key, day);
     await this.postSystem(
       threadId,
       taskId,
-      'The claude login has expired. Nothing new starts; queued work resumes once you log in again (run `claude` and /login on the machine).',
+      `The ${provider} login has expired. Nothing new starts on ${provider}; queued work resumes once you log in again (${LOGIN_HINT[provider]}).`,
     );
   }
 

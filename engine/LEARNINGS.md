@@ -277,3 +277,9 @@ by hand), then with the old ones removed. See `drizzle/0014` and `0015`.
   and `git fetch` (on-demand recursion) all run programs named in the submodule's own config. Exclude
   gitlinks from `add`, pass `--ignore-submodules=all` to `status` and `--no-recurse-submodules` to `fetch`,
   and read the folders directly (`git/submodules.ts`). For claude tasks `status` stays as git does it.
+- `agy` 1.6.4 with `toolPermission: "strict"` asks permission even for `read_file` and MCP calls (as
+  `call_mcp_tool` with `{ServerName, ToolName, Arguments}`); `.agents/hooks.json` in the working folder runs
+  commands without asking (`agy/agy-policy.ts`).
+- `agy usage` fails without `www.googleapis.com`, `agy acp` does not (`agy/agy-executor-sandbox.ts`).
+- agy can write its state folder, so a link left there would redirect the engine's token copy on the host:
+  remove the path first and copy exclusively.

@@ -2,7 +2,12 @@ import { readFile, rm } from 'node:fs/promises';
 import { mergeSubscriptionLimits, repoSlug } from './domain/index.js';
 import type { ModelProviders } from './application/ports/model-provider.js';
 import { ClaudeModelProvider } from './infrastructure/claude/claude-model-provider.js';
+import { AgyAccount, sameQuotaGroup } from './infrastructure/agy/agy-account.js';
+import { agyAvailability } from './infrastructure/agy/agy-executor-sandbox.js';
+import { watchAgyLogin } from './infrastructure/agy/agy-login-watch.js';
 import { AgyModelProvider } from './infrastructure/agy/agy-model-provider.js';
+import { AgyRunner } from './infrastructure/agy/agy-runner.js';
+import { defaultLogin } from './infrastructure/agy/agy-sandbox.js';
 import { CodexModelProvider } from './infrastructure/codex/codex-model-provider.js';
 import { baseBranchOf } from '@jarvis/shared';
 import { BitbucketCodeHost } from './infrastructure/bitbucket/bitbucket-code-host.js';
@@ -393,23 +398,60 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     redact,
     now: () => new Date().toISOString(),
   });
+  const agyLogin = defaultLogin();
+  const agyAccount = new AgyAccount(sandbox, agyLogin);
+  const agy = watchAgyLogin(
+    new AgyRunner({
+      sandbox,
+      toolServer: (spec) =>
+        jarvisServer(
+          { mcpServer: MCP_SERVER, apiUrl },
+          spec.role,
+          spec.runToken,
+        ) as unknown as ToolServer,
+      paths: (spec) => {
+        const id = spec.taskId ?? spec.threadId;
+        return {
+          artifactsDir: join(home.root, 'tasks', id),
+          stateDir: join(home.root, 'agy-sessions', id),
+        };
+      },
+      instructions: (spec) =>
+        buildSystemPrompt({ agentDir: AGENT_DIR } as RunContext, 'worker', spec.taskKind),
+      skillDirs: [join(AGENT_DIR, 'skills')],
+      timeoutMs: () => provider.current().limits.taskTimeoutMinutes * 8 * 60_000,
+      baseBranch: config.repo.baseBranch,
+      env: options.env,
+      redact,
+      now: () => new Date().toISOString(),
+      login: agyLogin,
+      account: agyAccount,
+    }),
+    () => agyAccount.renew(),
+  );
   // One runner per executor; a spec without a provider is claude's.
+  const runners = { claude: claudeRunner, codex: codexRunner, agy: agy.runner };
   const runner: AgentRunner = {
-    start: (spec, listener) =>
-      (spec.provider === 'codex' ? codexRunner : claudeRunner).start(spec, listener),
+    start: (spec, listener) => runners[spec.provider ?? 'claude'].start(spec, listener),
   };
 
   const uow = new PgUnitOfWork(createDatabase(pool));
   const executorState: ExecutorStates = async (name) => {
-    if (name !== 'codex') return {};
-    const found = await sandbox.availability();
-    if (!found.available) return { unavailable: `Sandbox is unavailable: ${found.reason}` };
-    if (!(await hasLogin(defaultAuthFile()))) return { unavailable: 'Codex is not logged in' };
-    // Codex has no reviewer subagent, so the engine's cross-review has to be its gate.
+    if (name === 'claude') return {};
+    if (name === 'codex') {
+      const found = await sandbox.availability();
+      if (!found.available) return { unavailable: `Sandbox is unavailable: ${found.reason}` };
+      if (!(await hasLogin(defaultAuthFile()))) return { unavailable: 'Codex is not logged in' };
+    } else {
+      if (agy.expired()) return { unavailable: 'agy login has expired' };
+      const found = await agyAvailability(sandbox, agyLogin);
+      if (!found.available) return { unavailable: found.reason };
+    }
+    // Neither has a reviewer subagent, so the engine's cross-review has to be their gate.
     if (provider.current().review === undefined) {
       return { unavailable: 'Needs the `review` section in the config' };
     }
-    const limits = await uow.run((tx) => tx.providerLimits.get('codex'));
+    const limits = await uow.run((tx) => tx.providerLimits.get(name));
     const now = new Date().toISOString();
     const until = [limits?.fiveHour, limits?.sevenDay]
       .flatMap((window) =>
@@ -445,6 +487,8 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
           const stored = await tx.providerLimits.get('agy');
           await tx.providerLimits.save('agy', mergeSubscriptionLimits(stored, limits));
         }),
+      // One row of limits, and the picker reads it for the executor: keep its model's group.
+      countsFor: (model) => sameQuotaGroup(model ?? '', provider.current().agy.model),
       redact,
       now: () => new Date().toISOString(),
     }),
@@ -513,10 +557,12 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
   });
 
   const artifactStore = new FileArtifactStore(join(home.root, 'tasks'));
-  // Codex session files live beside the artifacts and go with them.
+  // Codex and agy session files live beside the artifacts and go with them.
   const removeArtifacts = artifactStore.remove.bind(artifactStore);
   artifactStore.remove = async (taskId) => {
     await rm(join(home.root, 'codex-sessions', taskId), { recursive: true, force: true });
+    await rm(join(home.root, 'agy-sessions', taskId), { recursive: true, force: true });
+    await rm(join(home.root, 'agy-sessions', `${taskId}.unsent`), { force: true });
     await removeArtifacts(taskId);
   };
 
@@ -533,8 +579,14 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
         label: 'Codex',
         capabilities: ['review', 'execute', 'resume', 'approvals', 'limits'],
       },
+      {
+        name: 'agy',
+        label: 'Antigravity',
+        capabilities: ['review', 'execute', 'resume', 'approvals', 'limits'],
+      },
     ],
     executorState,
+    executorLoginExpired: (name) => name === 'agy' && agy.expired(),
     redact,
     uow,
     ids: new CryptoIdGenerator(),

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TaskStage } from '@jarvis/shared';
 import { taskEvent } from '../../domain/index.js';
 import { ForbiddenError } from '../errors.js';
@@ -89,6 +89,16 @@ describe('OpenPr — the green path', () => {
     const results = app.messagesOf(thread.id).filter((m) => m.kind === 'result');
     expect(results).toHaveLength(1);
     expect(results[0]?.body).toMatchObject({ summary: 'Draft PR #7 opened' });
+  });
+
+  it.each(['codex', 'agy'] as const)('runs the checks of a %s task sandboxed', async (provider) => {
+    const { app, task, worker } = await setup('Implementing');
+    app.db.tables.tasks.set(task.id, { ...app.db.tables.tasks.get(task.id)!, provider });
+    const run = vi.spyOn(app.checkRunner, 'run');
+
+    await app.openPr.execute(worker, TEXT);
+
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ sandboxed: true }));
   });
 
   it('journals the whole path in order, and the sha pushed is the sha the gate started on', async () => {

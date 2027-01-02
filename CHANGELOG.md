@@ -15,6 +15,12 @@ unless they change how people work.
 
 ## 2027-01-02
 
+- **Added:** `agy` (Antigravity CLI 1.6.4) can execute a task: pick it in the composer. The model is
+  `agy.model` in the config (default `gemini-4-carbon-medium`). It has the same limits as the `codex`
+  executor (sandbox, no UI check, no spending cap, needs `review`), and its permission gate relies on the
+  CLI's `strict` setting (ADR-0039). An exhausted quota was not tried with a real model.
+- **Fixed:** a `codex` or `agy` task no longer offers a `claude` model, and an expired `claude` login no
+  longer stops their runs.
 - **Added:** `codex` can execute a task: pick it in the composer. It runs only inside the sandbox, has no UI
   check and no spending cap, runs its check commands in the sandbox (no Docker), and needs the `review`
   section in the config. An exhausted limit ends the run with the reset time. Not yet tried with a real
