@@ -7,6 +7,10 @@ export const ExecutorDtoSchema = z.object({
   label: z.string(),
   /** Used when the owner made no choice. */
   isDefault: z.boolean(),
+  /** Why it cannot be picked now (no sandbox, no login); absent when it can. */
+  unavailable: z.string().optional(),
+  /** Its subscription limit is used up until then; it can still be picked and the task waits. */
+  limitedUntil: z.iso.datetime().optional(),
 });
 export type ExecutorDto = z.infer<typeof ExecutorDtoSchema>;
 

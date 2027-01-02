@@ -1,4 +1,4 @@
-import type { Role, RunEvent, TaskKind, TokenUsage } from '@jarvis/shared';
+import type { ProviderName, Role, RunEvent, TaskKind, TokenUsage } from '@jarvis/shared';
 import type { RunOutcome, SubscriptionLimits } from '../../domain/index.js';
 
 /** A normalised stream-json line before the engine stamps it with `seq`, `runId` and `at`. */
@@ -15,6 +15,8 @@ export type RunEventBody = RunEvent extends infer E
 export interface RunSpec {
   readonly runId: string;
   readonly role: Role;
+  /** Which executor runs it; left out means the default (claude). */
+  readonly provider?: ProviderName;
   /** The worktree for a worker, the repository for the dispatcher. */
   readonly cwd: string;
   readonly firstMessage: string;
