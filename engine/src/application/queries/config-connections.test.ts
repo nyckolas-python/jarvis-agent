@@ -82,6 +82,8 @@ describe('GetConnections', () => {
     expect(dto.billingEnvDetected).toBe(false);
     expect(dto.connections.map((c) => [c.id, c.status])).toEqual([
       ['claude', 'ok'],
+      ['codex', 'not_configured'],
+      ['agy', 'not_configured'],
       ['github', 'failed'],
       ['notion', 'not_configured'],
       ['google_docs', 'not_configured'],

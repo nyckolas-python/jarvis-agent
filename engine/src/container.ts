@@ -10,7 +10,12 @@ import {
   CodexAccount,
   readLimits as readCodexLimits,
 } from './infrastructure/codex/codex-account.js';
-import { AgyAccount, readAllLimits } from './infrastructure/agy/agy-account.js';
+import {
+  AgyAccount,
+  isLoginError as isAgyLoginError,
+  readAllLimits,
+} from './infrastructure/agy/agy-account.js';
+import { hasLogin as hasAgyLogin } from './infrastructure/agy/agy-sandbox.js';
 import type { ModelProviders } from './application/ports/model-provider.js';
 import { ClaudeModelProvider } from './infrastructure/claude/claude-model-provider.js';
 import { agyAvailability } from './infrastructure/agy/agy-executor-sandbox.js';
@@ -555,6 +560,21 @@ export async function createContainer(options: ContainerOptions): Promise<Contai
     },
   });
   const connections = createConnectionChecks({
+    codex: {
+      unavailable: sandboxed,
+      hasLogin: () => hasLogin(defaultAuthFile()),
+      account: (signal) => new CodexAccount(sandbox, defaultAuthFile()).account(signal),
+    },
+    agy: {
+      unavailable: sandboxed,
+      hasLogin: () => hasAgyLogin(agyLogin),
+      usage: async (signal) => {
+        const reply = await agyAccount.usage(signal);
+        return reply.status === 'ok'
+          ? { status: 'ok' }
+          : { status: 'error', expired: isAgyLoginError(reply) };
+      },
+    },
     config: provider,
     env: options.env,
     github,

@@ -7,6 +7,8 @@ import styles from './Connections.module.css';
 
 const NAMES: Record<ConnectionId, string> = {
   claude: 'Claude CLI',
+  codex: 'Codex CLI',
+  agy: 'Antigravity CLI',
   github: 'GitHub',
   notion: 'Notion',
   google_docs: 'Google Docs',

@@ -81,6 +81,11 @@ export class CodexAccount {
     return this.call('account/rateLimits/read', undefined, false, signal);
   }
 
+  /** Who is logged in. Reads the login file only; the token is not refreshed. */
+  async account(signal?: AbortSignal): Promise<Reply> {
+    return this.call('account/read', { refreshToken: false }, false, signal);
+  }
+
   /** The only time the login file is writable. One renewal at a time: the token rotates. */
   async renew(signal?: AbortSignal): Promise<boolean> {
     const next = this.renewing.then(async () => {
