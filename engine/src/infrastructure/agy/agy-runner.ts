@@ -82,7 +82,8 @@ const COMMIT_TOOL: BridgedTool = {
 
 const NOTES = `## This run
 - You run in a sandbox. Never run \`git commit\` or \`git push\`: commit with the \`commit\` tool of the \`${TOOL_SERVER}\` MCP server.
-- There are no subagents: do every part of the work yourself.
+- There are no subagents: do every part of the work yourself; the review gate is `run_review`.
+- Skills are plain files: read the `SKILL.md` of a skill before the step that uses it.
 - A tool named \`mcp__jarvis__x\` in these rules is the tool \`x\` of that server.
 - The folders \`.agents\`, \`.agent\`, \`_agents\` and \`.gemini\` are hidden from you and look empty; never edit or delete them.`;
 

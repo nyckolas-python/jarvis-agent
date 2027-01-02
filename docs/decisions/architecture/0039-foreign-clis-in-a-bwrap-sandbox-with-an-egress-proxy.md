@@ -102,3 +102,28 @@ Weaker than `claude`, accepted by the owner with the spec:
   way to send code out.
 - No spending cap and no turn cap; the run timeout and the daily limits remain.
 - `app-server` and `dynamicTools` are experimental.
+
+## Amendment 2027-01-02: `agy` as a task executor
+
+- A task run is one `agy acp` (ACP over stdio) inside the sandbox. Writable: the worktree (read-only for
+  research), the task's artifacts and a per-task state folder (`~/.jarvis/agy-sessions/<task>`). The git
+  directory is read-only; commits go through an engine tool with hooks disabled.
+- Engine tools reach `agy` through a stdio MCP bridge that talks to the engine over a unix socket.
+- `settings.json` sets `toolPermission: "strict"` and is mounted read-only. In that mode `agy` 1.6.4 asks
+  before reads, writes, commands and MCP calls. The engine answers: deny rules first, then reads and changes
+  inside the worktree and artifacts and calls to its own tools are accepted, the rest raises a card.
+- Only verified CLI versions (`1.6.4`) are selectable; the ACP handshake is checked again.
+- `.agents`, `.agent`, `_agents` and `.gemini` in the worktree are masked with empty folders, because hooks
+  and MCP configs there run commands without asking.
+- The token is a per-task copy, refreshed before each run and removed after it. The executor's hosts do not
+  include `www.googleapis.com`; the registry `registry.npmjs.org` is allowed.
+
+Weaker than `claude`, accepted by the owner:
+
+- The permission gate depends on `agy` honouring its own setting. If it does not, only the sandbox is left.
+- A customization folder that `agy` creates in a subfolder during a run can execute without a card.
+- Web search and model requests need no card.
+- A command the owner allows can read the token copy and send it to an allowed host.
+- No USD cap and no turn cap: the run timeout and the daily token budget are the limits.
+- No UI check; check commands run in the sandbox, so repositories that need Docker stay on `claude`.
+- The quota-exhausted path is tested against a fake only.
